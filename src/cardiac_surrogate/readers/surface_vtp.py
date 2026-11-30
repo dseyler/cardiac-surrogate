@@ -70,7 +70,7 @@ class Reader:
 
         all_global = None
         if global_features_filepath is not None:
-            all_global = _load_global_features(global_features_filepath)
+            all_global = load_global_features(global_features_filepath)
 
         # The recipe's inference script needs one mesh file per frame to write its
         # predictions into; the stock reader produces them for every non-training split.
@@ -143,7 +143,8 @@ def _is_frame_array(name: str) -> bool:
     return bool(sep) and bool(stem) and len(suffix) == 3 and suffix.isdigit()
 
 
-def _load_global_features(path: str | os.PathLike) -> dict[str, dict[str, float]]:
+def load_global_features(path: str | os.PathLike) -> dict[str, dict[str, float]]:
+    """Read ``global_features.json``: ``{run_id: {parameter: scaled value}}``."""
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(f"global features file not found: {path}")

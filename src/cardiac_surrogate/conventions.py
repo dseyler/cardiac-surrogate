@@ -27,6 +27,18 @@ STATIC_FIELDS = (
     "volume_node_id",
 )
 
+# Model parameters varied between runs, in the order models receive them. Values in
+# global_features.json are scaled to [0, 1].
+PARAMETERS = ("tau_max", "param_a", "param_a4f", "b", "b4f")
+
+# Value of the "region" point array for the slab the heart is embedded in; every other
+# value is heart tissue.
+SLAB_REGION = 2
+
+# Where the PhysicsNeMo recipe's inference writes predictions inside a run folder, and
+# where the baselines write theirs so one evaluation script reads both.
+PREDICTION_SUBDIR = "predicted_vtps/rank0"
+
 _FRAME_SUFFIX = re.compile(r"_t(\d{3})$")
 
 

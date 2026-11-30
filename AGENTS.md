@@ -15,7 +15,7 @@ experiment configs and the data-preparation code around it.
 
 | Path | Contents |
 |---|---|
-| `src/cardiac_surrogate/` | Importable library code. `readers/` for datapipe readers, `data/` for dataset preparation, `conventions.py` for shared names. |
+| `src/cardiac_surrogate/` | Importable library code. `readers/` for datapipe readers, `data/` for dataset preparation, `baselines/` for reference models without a neural network, `models/` for models that plug into the recipe, `evaluation/` for metrics, `conventions.py` for shared names. |
 | `conf/` | Hydra configs. Experiment configs at the top level; component configs in the recipe's group folders (`reader/`, `model/`, ...). |
 | `scripts/` | Thin command-line entry points that call into `src/`. No logic that needs testing lives here. |
 | `scripts/<cluster>/` | Job scripts and environment templates for one cluster (e.g. `sherlock/`). Nothing cluster-specific goes anywhere else. |
@@ -47,6 +47,8 @@ top-level folder.
 
 - One file per experiment in `conf/`, named `<subject>_<mesh>_<input>_to_<target>.yaml`
   (for example `tr1311_surface_rr80_to_rr40.yaml`). `experiment_name` equals the file name.
+  The plain name is the GeoTransolver experiment; the same experiment with another model
+  adds a suffix (`..._mlp.yaml`) and changes nothing but the model.
 - Start each config with a comment stating input, output and model.
 - **Never edit a config that has produced reported results.** Copy it under a new name.
 - Keep the linked values consistent, and keep the comments that say so:
@@ -77,7 +79,10 @@ These are defined once in `src/cardiac_surrogate/conventions.py` and described i
 
 - Python 3.10+, formatted and linted with `ruff` (settings in `pyproject.toml`).
 - Library code must import without PhysicsNeMo or PyTorch installed, so tests run on a
-  laptop. Code that needs them belongs in the recipe or behind a lazy import.
+  laptop. Code that needs them belongs in the recipe, behind a lazy import, or in
+  `models/`, which nothing else imports. The same holds for scikit-learn in `baselines/`.
+- Every model is scored by `scripts/evaluate.py`, on the test split, from predictions in
+  the layout the recipe's inference writes. Do not add a second way of computing errors.
 - Fail loudly with a message that names the file and what was expected. Do not fall back
   silently when data is missing.
 - New readers and data-preparation code need tests that run on the synthetic dataset.

@@ -7,7 +7,8 @@ the GPU driver (R550, CUDA 12.4) is too old for NVIDIA's CUDA 13 PhysicsNeMo con
 and the OS (CentOS 7) is too old for current PyTorch wheels. Everything is kept on
 `$SCRATCH`, which is purged after 90 days of inactivity, so copy results you want to keep elsewhere.
 
-> This procedure has not yet been run end to end. Update this note when it has.
+> Setup and the smoke test have been run (one A40: about 20 s per epoch, 6.8 GB of GPU
+> memory). Full training and inference have not yet been run; update this note when they have.
 
 ## One-time setup
 
@@ -71,6 +72,24 @@ scripts/sherlock/in_env.sh bash scripts/run_recipe.sh inference tr1311_surface_r
 
 This writes predicted and exact RR40 surfaces for each test run to `predicted_vtps/` and
 `exact_vtps/` in the run folder, with a per-node `difference` array in mm.
+
+## Baselines and comparison
+
+See [baselines.md](baselines.md). The classical baselines need no GPU:
+
+```bash
+cd $SCRATCH/cardiac-surrogate && source scripts/sherlock/env.sh
+scripts/sherlock/in_env.sh python scripts/run_classical_baselines.py --target-frame 48
+scripts/sherlock/in_env.sh python scripts/evaluate.py --target-frame 48 \
+    $CARDIAC_RUNS_DIR/tr1311_surface_rr80_to_rr40*
+```
+
+`evaluate.py` scores every run folder that has predictions, so run it again after
+inference for GeoTransolver or the MLP. The MLP trains like GeoTransolver:
+
+```bash
+sbatch scripts/sherlock/train.sbatch tr1311_surface_rr80_to_rr40_mlp
+```
 
 ## Known unknowns
 

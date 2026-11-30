@@ -1,0 +1,15 @@
+# Per-node MLP baseline (cardiac_surrogate.models.pointwise_mlp), built on PhysicsNeMo's
+# FullyConnected. Experiments must set in_features and out_features.
+
+_target_: cardiac_surrogate.models.pointwise_mlp.PointwiseMLPOneShot
+_convert_: all
+
+in_features: ???        # 3 coords + width of static_features + number of global_features
+out_features: ???       # (num_time_steps - 1) * 3
+layer_size: 256
+num_layers: 6
+activation_fn: silu
+skip_connections: true
+
+### Rollout parameters ###
+num_time_steps: ${training.num_time_steps}

@@ -9,8 +9,12 @@ trained with PhysicsNeMo's crash-dynamics recipe used unmodified. This repositor
 what that recipe needs for cardiac data: a reader, experiment configs, and the code that
 prepares a compact training set from the simulation output.
 
-**Status:** the reader and data preparation are implemented and unit-tested on synthetic
-data. No model has been trained with this repository yet.
+Simpler reference models (no motion, mean motion, PCA + Gaussian process, a per-node MLP)
+are included for comparison, with one evaluation script for all of them; see
+[docs/baselines.md](docs/baselines.md).
+
+**Status:** the pipeline runs end to end on a GPU cluster (training and inference were
+smoke-tested for two epochs). No results from a full training run are reported yet.
 
 ## Current experiment
 
@@ -26,10 +30,11 @@ See [docs/dataset.md](docs/dataset.md) for the dataset.
 ## Layout
 
 ```
-src/cardiac_surrogate/   library: readers/, data/ (extraction), conventions.py
+src/cardiac_surrogate/   library: readers/, data/ (extraction), baselines/, models/,
+                         evaluation/, conventions.py
 conf/                    experiment configs, layered over the recipe's own conf/
 scripts/                 command-line entry points; scripts/sherlock/ for that cluster
-docs/                    dataset description, dataset specification, cluster guide
+docs/                    dataset description and specification, baselines, cluster guide
 tests/                   unit tests on a synthetic dataset
 external/                pinned PhysicsNeMo checkout (git-ignored, created by setup)
 ```
@@ -48,6 +53,10 @@ export CARDIAC_DATA_ROOT=<compact dataset>
 export CARDIAC_RUNS_DIR=<folder for run outputs>
 scripts/run_recipe.sh train     tr1311_surface_rr80_to_rr40
 scripts/run_recipe.sh inference tr1311_surface_rr80_to_rr40
+
+# 4. Fit the baselines and compare everything on the test runs, in mm
+python scripts/run_classical_baselines.py --target-frame 48
+python scripts/evaluate.py --target-frame 48 $CARDIAC_RUNS_DIR/tr1311_surface_rr80_to_rr40*
 ```
 
 Each run writes its normalization statistics, checkpoints, TensorBoard logs and predicted
@@ -61,7 +70,7 @@ Stanford Sherlock cluster, in a Python environment with PhysicsNeMo installed.
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest        # runs without PhysicsNeMo, PyTorch or a GPU
+python -m pytest        # runs without PhysicsNeMo, PyTorch or a GPU (the MLP test is skipped)
 ruff check .
 ```
 

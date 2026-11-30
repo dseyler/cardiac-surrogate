@@ -54,7 +54,8 @@ py="$CARDIAC_VENV/bin/python"
 "$py" -m pip install "$WARP_WHEEL"
 "$py" -m pip install \
     "nvidia-physicsnemo==$PHYSICSNEMO_VERSION" \
-    "pyvista>=0.43" tabulate "tensorboard>=2.20" torchinfo
+    "pyvista>=0.43" tabulate "tensorboard>=2.20" torchinfo \
+    scikit-learn pytest      # baselines (docs/baselines.md) and the test suite
 
 # Fail now, not in the first training job, if a pin was overridden.
 "$py" - <<EOF

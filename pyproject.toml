@@ -11,7 +11,8 @@ requires-python = ">=3.10"
 dependencies = ["numpy", "pyvista>=0.43"]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
+dev = ["pytest", "ruff", "scikit-learn"]
+baselines = ["scikit-learn"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
