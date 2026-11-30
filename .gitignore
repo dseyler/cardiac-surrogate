@@ -2,9 +2,10 @@
 external/
 
 # Data, results and containers never go in git
-data/
-outputs/
-runs/
+# (anchored with a leading / so src/cardiac_surrogate/data/ is not ignored)
+/data/
+/outputs/
+/runs/
 *.vtp
 *.vtu
 *.sif
