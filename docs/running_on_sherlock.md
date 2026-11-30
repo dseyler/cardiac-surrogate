@@ -1,7 +1,8 @@
 # Running on Sherlock
 
-Training runs inside NVIDIA's PhysicsNeMo container (tag `26.08`, PhysicsNeMo 2.2.0)
-through Apptainer. Everything is kept on `$SCRATCH`, which is purged after 90 days of
+Training runs in a Python virtual environment with PhysicsNeMo 2.2.0 and CUDA 12 builds
+of PyTorch and Warp. NVIDIA's PhysicsNeMo container is not used: it is built with CUDA 13,
+which needs a newer GPU driver than Sherlock's (R550, CUDA 12.4). Everything is kept on `$SCRATCH`, which is purged after 90 days of
 inactivity, so copy results you want to keep elsewhere.
 
 > This procedure has not yet been run end to end. Update this note when it has.
@@ -16,7 +17,13 @@ scripts/setup_external.sh                      # PhysicsNeMo v2.2.0 into externa
 cp scripts/sherlock/env.example.sh scripts/sherlock/env.sh   # then edit if needed
 source scripts/sherlock/env.sh
 
-sbatch scripts/sherlock/pull_image.sbatch      # downloads the container, roughly 20 GB
+bash scripts/sherlock/setup_venv.sh            # Python environment, a few GB, ~10 minutes
+```
+
+Then, on a GPU node, confirm that PyTorch and Warp can both use the GPU:
+
+```bash
+$CARDIAC_VENV/bin/python scripts/sherlock/check_gpu.py
 ```
 
 Copy the compact dataset (see [dataset.md](dataset.md)) to `$CARDIAC_DATA_ROOT`. It must
@@ -30,8 +37,8 @@ Two epochs on an interactive GPU node, to confirm the data loads and a checkpoin
 srun -p gpu -G 1 -C "GPU_GEN:TUR|GPU_GEN:AMP|GPU_GEN:LOV|GPU_GEN:HPR" \
      -c 8 --mem=32G -t 1:00:00 --pty bash
 source $SCRATCH/cardiac-surrogate/scripts/sherlock/env.sh
-apptainer exec --nv $CARDIAC_IMAGE bash $CARDIAC_REPO/scripts/run_recipe.sh \
-    train tr1311_surface_rr80_to_rr40 \
+source $CARDIAC_VENV/bin/activate
+bash $CARDIAC_REPO/scripts/run_recipe.sh train tr1311_surface_rr80_to_rr40 \
     experiment_name=smoke training.epochs=2 training.validation_freq=1 training.save_checkpoint_freq=1
 ```
 
@@ -57,8 +64,9 @@ tail -f cardiac_train_<jobid>.log
 In an interactive GPU session:
 
 ```bash
-apptainer exec --nv $CARDIAC_IMAGE bash $CARDIAC_REPO/scripts/run_recipe.sh \
-    inference tr1311_surface_rr80_to_rr40
+source $SCRATCH/cardiac-surrogate/scripts/sherlock/env.sh
+source $CARDIAC_VENV/bin/activate
+bash $CARDIAC_REPO/scripts/run_recipe.sh inference tr1311_surface_rr80_to_rr40
 ```
 
 This writes predicted and exact RR40 surfaces for each test run to `predicted_vtps/` and
@@ -66,9 +74,12 @@ This writes predicted and exact RR40 surfaces for each test run to `predicted_vt
 
 ## Known unknowns
 
-- The GPU constraint excludes Pascal and Volta cards on the assumption that the
-  container's CUDA 13 no longer supports them. If jobs queue for too long, check
-  `nvidia-smi` on other node types before widening it.
+- The GPU constraint excludes Pascal and Volta cards, which have not been tried. If jobs
+  queue for too long, run `check_gpu.py` on one of those nodes before widening it.
+- If Sherlock's GPU driver is upgraded to R580 or newer, the PhysicsNeMo container
+  (`nvcr.io/nvidia/physicsnemo/physicsnemo:26.08`) becomes an option again. Building it
+  with `apptainer pull` crashed in `mksquashfs`; packing the unpacked image with
+  `/usr/sbin/mksquashfs` worked.
 - With two frames the recipe computes acceleration statistics that are undefined (NaN).
   The one-shot model does not read them. If training fails for that reason, add an
   intermediate frame: `reader.frames=[0,24,48] training.num_time_steps=3 model.out_dim=6`.

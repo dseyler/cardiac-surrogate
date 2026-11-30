@@ -6,7 +6,8 @@
 #   scripts/run_recipe.sh inference tr1311_surface_rr80_to_rr40 [hydra overrides...]
 #
 # Needs CARDIAC_DATA_ROOT and CARDIAC_RUNS_DIR (see scripts/sherlock/env.example.sh).
-# Run it inside an environment that has PhysicsNeMo installed (the container).
+# Run it in an environment that has PhysicsNeMo installed (on Sherlock, see
+# scripts/sherlock/setup_venv.sh).
 set -euo pipefail
 
 if [[ $# -lt 2 || ( "$1" != "train" && "$1" != "inference" ) ]]; then

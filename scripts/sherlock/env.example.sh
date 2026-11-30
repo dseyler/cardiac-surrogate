@@ -5,11 +5,10 @@ export CARDIAC_REPO=$SCRATCH/cardiac-surrogate
 export CARDIAC_DATA_ROOT=$SCRATCH/cardiac_data/tr1311_surface_compact
 export CARDIAC_RUNS_DIR=$SCRATCH/cardiac_runs
 
-# Container image with PhysicsNeMo 2.2.0 (see pull_image.sbatch)
-export CARDIAC_IMAGE=$SCRATCH/containers/physicsnemo_26.08.sif
+# Python environment with PhysicsNeMo 2.2.0 (see setup_venv.sh)
+export CARDIAC_VENV=$SCRATCH/venvs/cardiac-physicsnemo-2.2.0
 
 # Keep caches and user-level Python packages off $HOME
-export APPTAINER_CACHEDIR=$SCRATCH/.apptainer/cache
-export APPTAINER_TMPDIR=$SCRATCH/.apptainer/tmp
+export PIP_CACHE_DIR=$SCRATCH/.cache/pip
 export PYTHONUSERBASE=$SCRATCH/.cardiac_pyuser
 export MPLCONFIGDIR=$SCRATCH/.mpl

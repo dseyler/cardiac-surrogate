@@ -55,7 +55,7 @@ meshes to `$CARDIAC_RUNS_DIR/<config name>/`. Hydra overrides can be appended, f
 `training.epochs=2` for a smoke test.
 
 [docs/running_on_sherlock.md](docs/running_on_sherlock.md) has the full procedure for the
-Stanford Sherlock cluster, using the PhysicsNeMo container.
+Stanford Sherlock cluster, in a Python environment with PhysicsNeMo installed.
 
 ## Development
 

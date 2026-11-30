@@ -3,7 +3,7 @@
 # The training and inference entry points are run from its crash recipe, unmodified.
 set -euo pipefail
 
-PHYSICSNEMO_TAG="v2.2.0"   # must match the PhysicsNeMo version in the container image
+PHYSICSNEMO_TAG="v2.2.0"   # must match PHYSICSNEMO_VERSION in scripts/sherlock/setup_venv.sh
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dest="$repo_root/external/physicsnemo"

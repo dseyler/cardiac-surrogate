@@ -38,7 +38,7 @@ top-level folder.
 3. **Do not edit `external/`.** Change behavior by adding a reader or a config. If the
    recipe truly must change, stop and ask; do not patch it in place.
 4. **The PhysicsNeMo version is pinned** in `scripts/setup_external.sh` and must match the
-   container image named in `scripts/sherlock/pull_image.sbatch`. Change both together,
+   version installed by `scripts/sherlock/setup_venv.sh`. Change both together,
    deliberately, and say so in the commit message.
 5. **Do not commit, push, or create a remote unless asked.**
 6. **No subject information beyond the study IDs already in use** (e.g. `TR-1311`).

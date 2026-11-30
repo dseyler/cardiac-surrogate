@@ -12,8 +12,7 @@
 #   sbatch scripts/sherlock/train.sbatch tr1311_surface_rr80_to_rr40 [hydra overrides...]
 #
 # Resubmitting the same config resumes from its latest checkpoint.
-# The GPU constraint excludes the older Pascal/Volta cards, which the container's
-# CUDA version is not expected to support.
+# The GPU constraint excludes the older Pascal/Volta cards, which have not been tried.
 set -euo pipefail
 
 config="${1:?usage: sbatch train.sbatch <config-name> [hydra overrides...]}"; shift
@@ -21,5 +20,5 @@ config="${1:?usage: sbatch train.sbatch <config-name> [hydra overrides...]}"; sh
 mkdir -p "$CARDIAC_RUNS_DIR" "$PYTHONUSERBASE" "$MPLCONFIGDIR"
 
 nvidia-smi
-apptainer exec --nv "$CARDIAC_IMAGE" \
-    bash "$CARDIAC_REPO/scripts/run_recipe.sh" train "$config" "$@"
+source "$CARDIAC_VENV/bin/activate"
+bash "$CARDIAC_REPO/scripts/run_recipe.sh" train "$config" "$@"
