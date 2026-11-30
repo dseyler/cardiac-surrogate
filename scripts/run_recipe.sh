@@ -32,5 +32,14 @@ if [[ ! -f "$repo_root/conf/$config.yaml" ]]; then
 fi
 
 export PYTHONPATH="$repo_root/src${PYTHONPATH:+:$PYTHONPATH}"
+
+# Single-process run unless a launcher (e.g. torchrun) already set these. Without them,
+# PhysicsNeMo falls back to Slurm's variables and, in an interactive srun session, tries
+# to reach the login node the session was started from.
+if [[ -z "${RANK:-}" ]]; then
+    export RANK=0 LOCAL_RANK=0 WORLD_SIZE=1 MASTER_ADDR=localhost
+    # Spread ports by job ID so jobs sharing a node do not collide.
+    export MASTER_PORT="${MASTER_PORT:-$((20000 + ${SLURM_JOB_ID:-$$} % 20000))}"
+fi
 cd "$recipe"
 exec python "$mode.py" --config-dir "$repo_root/conf" --config-name "$config" "$@"
