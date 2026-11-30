@@ -6,7 +6,7 @@
 # - The GPU driver is R550 (CUDA 12.4). NVIDIA's PhysicsNeMo container and the default
 #   PyPI builds of Warp need CUDA 13 (driver R580+), so CUDA 12 builds are installed.
 # - The OS is CentOS 7 (glibc 2.17), too old for current PyTorch wheels. So the virtual
-#   environment is created and used inside a small Debian Python container
+#   environment is created and used inside a Debian Python container
 #   ($CARDIAC_BASE_IMAGE). Run everything in it through scripts/sherlock/in_env.sh.
 # Runs on a login node or any compute node; it needs no GPU.
 set -euo pipefail
@@ -15,7 +15,9 @@ set -euo pipefail
 : "${CARDIAC_BASE_IMAGE:?source scripts/sherlock/env.sh first}"
 : "${PIP_CACHE_DIR:?source scripts/sherlock/env.sh first}"
 
-BASE_IMAGE_URI=docker://python:3.12-slim-bookworm
+# The full image (not -slim): Triton, which PyTorch uses for some GPU kernels, compiles
+# a small C helper at run time and needs gcc.
+BASE_IMAGE_URI=docker://python:3.12-bookworm
 PHYSICSNEMO_VERSION=2.2.0   # must match PHYSICSNEMO_TAG in scripts/setup_external.sh
 TORCH_VERSION=2.13.0
 TORCHVISION_VERSION=0.28.0

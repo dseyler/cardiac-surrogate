@@ -1,7 +1,7 @@
 # Running on Sherlock
 
 Training runs in a Python virtual environment with PhysicsNeMo 2.2.0 and CUDA 12 builds
-of PyTorch and Warp, used inside a small Debian Python container
+of PyTorch and Warp, used inside a Debian Python container
 (`scripts/sherlock/in_env.sh` runs a command there). Two Sherlock constraints lead to this:
 the GPU driver (R550, CUDA 12.4) is too old for NVIDIA's CUDA 13 PhysicsNeMo container,
 and the OS (CentOS 7) is too old for current PyTorch wheels. Everything is kept on
