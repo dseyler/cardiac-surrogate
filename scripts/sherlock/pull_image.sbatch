@@ -15,9 +15,24 @@ set -euo pipefail
 export APPTAINER_TMPDIR="${L_SCRATCH_JOB:-${L_SCRATCH:-$APPTAINER_TMPDIR}}"
 mkdir -p "$(dirname "$CARDIAC_IMAGE")" "$APPTAINER_CACHEDIR" "$APPTAINER_TMPDIR"
 
-# Cap the compression step at the job's own CPUs and memory. By default it
-# sizes itself from the whole node, and it crashed (segfault) that way.
-apptainer build \
-    --mksquashfs-args "-processors ${SLURM_CPUS_PER_TASK:-4} -mem 16G" \
-    "$CARDIAC_IMAGE" docker://nvcr.io/nvidia/physicsnemo/physicsnemo:26.08
+# `apptainer pull` fails on this image here: the mksquashfs bundled with
+# Apptainer segfaults while writing the SIF. So unpack the image to a directory,
+# compress it with the system mksquashfs, and wrap the result in a SIF by hand.
+DOCKER_URI=docker://nvcr.io/nvidia/physicsnemo/physicsnemo:26.08
+MKSQUASHFS="${MKSQUASHFS:-/usr/sbin/mksquashfs}"
+[[ -x "$MKSQUASHFS" ]] || { echo "mksquashfs not found at $MKSQUASHFS" >&2; exit 1; }
+work="$APPTAINER_TMPDIR/build"
+mkdir -p "$work"
+
+apptainer build --sandbox --fix-perms "$work/rootfs" "$DOCKER_URI"
+"$MKSQUASHFS" "$work/rootfs" "$work/rootfs.sqfs" -noappend -all-root -no-xattrs \
+    -no-progress -processors "${SLURM_CPUS_PER_TASK:-4}"
+
+rm -f "$CARDIAC_IMAGE.partial"
+apptainer sif new "$CARDIAC_IMAGE.partial"
+# data type 4 = partition; file system 1 = squashfs; partition type 2 = primary system
+apptainer sif add --datatype 4 --partfs 1 --parttype 2 --partarch 2 --groupid 1 \
+    "$CARDIAC_IMAGE.partial" "$work/rootfs.sqfs"
+apptainer exec "$CARDIAC_IMAGE.partial" python -c "import physicsnemo; print('physicsnemo', physicsnemo.__version__)"
+mv "$CARDIAC_IMAGE.partial" "$CARDIAC_IMAGE"
 ls -lh "$CARDIAC_IMAGE"
