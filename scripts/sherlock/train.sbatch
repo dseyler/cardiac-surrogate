@@ -20,5 +20,5 @@ config="${1:?usage: sbatch train.sbatch <config-name> [hydra overrides...]}"; sh
 mkdir -p "$CARDIAC_RUNS_DIR" "$PYTHONUSERBASE" "$MPLCONFIGDIR"
 
 nvidia-smi
-source "$CARDIAC_VENV/bin/activate"
-bash "$CARDIAC_REPO/scripts/run_recipe.sh" train "$config" "$@"
+"$CARDIAC_REPO/scripts/sherlock/in_env.sh" \
+    bash "$CARDIAC_REPO/scripts/run_recipe.sh" train "$config" "$@"

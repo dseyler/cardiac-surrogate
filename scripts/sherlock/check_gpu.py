@@ -1,6 +1,6 @@
 """Check that PyTorch and Warp can both use the GPU. Run on a GPU node.
 
-    $CARDIAC_VENV/bin/python scripts/sherlock/check_gpu.py
+    scripts/sherlock/in_env.sh python scripts/sherlock/check_gpu.py
 """
 
 import sys

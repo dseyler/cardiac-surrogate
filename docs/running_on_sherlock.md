@@ -1,9 +1,11 @@
 # Running on Sherlock
 
 Training runs in a Python virtual environment with PhysicsNeMo 2.2.0 and CUDA 12 builds
-of PyTorch and Warp. NVIDIA's PhysicsNeMo container is not used: it is built with CUDA 13,
-which needs a newer GPU driver than Sherlock's (R550, CUDA 12.4). Everything is kept on `$SCRATCH`, which is purged after 90 days of
-inactivity, so copy results you want to keep elsewhere.
+of PyTorch and Warp, used inside a small Debian Python container
+(`scripts/sherlock/in_env.sh` runs a command there). Two Sherlock constraints lead to this:
+the GPU driver (R550, CUDA 12.4) is too old for NVIDIA's CUDA 13 PhysicsNeMo container,
+and the OS (CentOS 7) is too old for current PyTorch wheels. Everything is kept on
+`$SCRATCH`, which is purged after 90 days of inactivity, so copy results you want to keep elsewhere.
 
 > This procedure has not yet been run end to end. Update this note when it has.
 
@@ -23,7 +25,7 @@ bash scripts/sherlock/setup_venv.sh            # Python environment, a few GB, ~
 Then, on a GPU node, confirm that PyTorch and Warp can both use the GPU:
 
 ```bash
-$CARDIAC_VENV/bin/python scripts/sherlock/check_gpu.py
+scripts/sherlock/in_env.sh python scripts/sherlock/check_gpu.py
 ```
 
 Copy the compact dataset (see [dataset.md](dataset.md)) to `$CARDIAC_DATA_ROOT`. It must
@@ -36,9 +38,8 @@ Two epochs on an interactive GPU node, to confirm the data loads and a checkpoin
 ```bash
 srun -p gpu -G 1 -C "GPU_GEN:TUR|GPU_GEN:AMP|GPU_GEN:LOV|GPU_GEN:HPR" \
      -c 8 --mem=32G -t 1:00:00 --pty bash
-source $SCRATCH/cardiac-surrogate/scripts/sherlock/env.sh
-source $CARDIAC_VENV/bin/activate
-bash $CARDIAC_REPO/scripts/run_recipe.sh train tr1311_surface_rr80_to_rr40 \
+cd $SCRATCH/cardiac-surrogate && source scripts/sherlock/env.sh
+scripts/sherlock/in_env.sh bash scripts/run_recipe.sh train tr1311_surface_rr80_to_rr40 \
     experiment_name=smoke training.epochs=2 training.validation_freq=1 training.save_checkpoint_freq=1
 ```
 
@@ -64,9 +65,8 @@ tail -f cardiac_train_<jobid>.log
 In an interactive GPU session:
 
 ```bash
-source $SCRATCH/cardiac-surrogate/scripts/sherlock/env.sh
-source $CARDIAC_VENV/bin/activate
-bash $CARDIAC_REPO/scripts/run_recipe.sh inference tr1311_surface_rr80_to_rr40
+cd $SCRATCH/cardiac-surrogate && source scripts/sherlock/env.sh
+scripts/sherlock/in_env.sh bash scripts/run_recipe.sh inference tr1311_surface_rr80_to_rr40
 ```
 
 This writes predicted and exact RR40 surfaces for each test run to `predicted_vtps/` and

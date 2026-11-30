@@ -2,16 +2,21 @@
 # One-time setup: a Python environment with PhysicsNeMo 2.2.0 built against CUDA 12.
 #   source scripts/sherlock/env.sh && bash scripts/sherlock/setup_venv.sh
 #
-# Why not the PhysicsNeMo container: its CUDA 13 needs an R580 or newer GPU driver, and
-# Sherlock's GPU nodes run R550 (CUDA 12.4). CUDA 12 builds of PyTorch and Warp run on
-# that driver. Runs on a login node; it needs no GPU.
+# Two Sherlock constraints shape this:
+# - The GPU driver is R550 (CUDA 12.4). NVIDIA's PhysicsNeMo container and the default
+#   PyPI builds of Warp need CUDA 13 (driver R580+), so CUDA 12 builds are installed.
+# - The OS is CentOS 7 (glibc 2.17), too old for current PyTorch wheels. So the virtual
+#   environment is created and used inside a small Debian Python container
+#   ($CARDIAC_BASE_IMAGE). Run everything in it through scripts/sherlock/in_env.sh.
+# Runs on a login node or any compute node; it needs no GPU.
 set -euo pipefail
 
 : "${CARDIAC_VENV:?source scripts/sherlock/env.sh first}"
+: "${CARDIAC_BASE_IMAGE:?source scripts/sherlock/env.sh first}"
 : "${PIP_CACHE_DIR:?source scripts/sherlock/env.sh first}"
 
-# Versions. PhysicsNeMo must match PHYSICSNEMO_TAG in scripts/setup_external.sh.
-PHYSICSNEMO_VERSION=2.2.0
+BASE_IMAGE_URI=docker://python:3.12-slim-bookworm
+PHYSICSNEMO_VERSION=2.2.0   # must match PHYSICSNEMO_TAG in scripts/setup_external.sh
 TORCH_VERSION=2.13.0
 TORCHVISION_VERSION=0.28.0
 TORCH_INDEX=https://download.pytorch.org/whl/cu126
@@ -19,11 +24,24 @@ WARP_VERSION=1.19.0
 # PyPI's Warp wheels need CUDA 13; NVIDIA publishes CUDA 12 builds on GitHub.
 WARP_WHEEL="https://github.com/NVIDIA/warp/releases/download/v${WARP_VERSION}/warp_lang-${WARP_VERSION}+cu12-py3-none-manylinux_2_28_x86_64.whl"
 
-module load python/3.12.1
-
-if [[ ! -x "$CARDIAC_VENV/bin/python" ]]; then
-    python3 -m venv "$CARDIAC_VENV"
+if [[ "${1:-}" != "--inside" ]]; then
+    # On the host: build the base image if needed, then rerun this script inside it.
+    if [[ ! -f "$CARDIAC_BASE_IMAGE" ]]; then
+        mkdir -p "$(dirname "$CARDIAC_BASE_IMAGE")"
+        tmp="$(mktemp -d "${L_SCRATCH_JOB:-${TMPDIR:-/tmp}}/apptainer.XXXXXX")"
+        APPTAINER_TMPDIR="$tmp" apptainer build "$CARDIAC_BASE_IMAGE" "$BASE_IMAGE_URI"
+        rm -rf "$tmp"
+    fi
+    exec apptainer exec "$CARDIAC_BASE_IMAGE" bash "$0" --inside
 fi
+
+# Inside the container from here on.
+# A venv made with the host's Python does not work in the container: start over.
+if [[ -f "$CARDIAC_VENV/pyvenv.cfg" ]] && ! grep -q "^home = /usr/local/bin" "$CARDIAC_VENV/pyvenv.cfg"; then
+    echo "Removing $CARDIAC_VENV: it was not created inside the base image."
+    rm -rf "$CARDIAC_VENV"
+fi
+[[ -x "$CARDIAC_VENV/bin/python" ]] || python3 -m venv "$CARDIAC_VENV"
 py="$CARDIAC_VENV/bin/python"
 "$py" -m pip install --upgrade pip
 
@@ -36,7 +54,7 @@ py="$CARDIAC_VENV/bin/python"
     "nvidia-physicsnemo==$PHYSICSNEMO_VERSION" \
     "pyvista>=0.43" tabulate "tensorboard>=2.20" torchinfo
 
-# Fail now, not in the first training job, if the pins were overridden.
+# Fail now, not in the first training job, if a pin was overridden.
 "$py" - <<EOF
 import torch, warp, physicsnemo
 from physicsnemo.models.geotransolver import GeoTransolver  # noqa: F401
@@ -45,5 +63,5 @@ assert torch.__version__.startswith("$TORCH_VERSION+cu12"), torch.__version__
 assert warp.__version__.startswith("$WARP_VERSION"), warp.__version__
 print("physicsnemo", physicsnemo.__version__, "| torch", torch.__version__, "| warp", warp.__version__)
 EOF
-echo "Environment ready at $CARDIAC_VENV. On a GPU node, check it with:"
-echo "  $CARDIAC_VENV/bin/python $CARDIAC_REPO/scripts/sherlock/check_gpu.py"
+echo "Environment ready. On a GPU node, check it with:"
+echo "  scripts/sherlock/in_env.sh python scripts/sherlock/check_gpu.py"
