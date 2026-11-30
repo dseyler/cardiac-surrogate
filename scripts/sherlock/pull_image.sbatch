@@ -1,11 +1,11 @@
 #!/bin/bash
 #SBATCH --job-name=pull-physicsnemo
 #SBATCH --partition=normal
-#SBATCH --cpus-per-task=4
-#SBATCH --mem=32G
-#SBATCH --time=01:00:00
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=64G
+#SBATCH --time=04:00:00
 #SBATCH --output=pull_image_%j.log
-# One-time download of the PhysicsNeMo container image.
+# One-time download of the PhysicsNeMo container image. Converting it takes well over an hour.
 #   source scripts/sherlock/env.sh && sbatch scripts/sherlock/pull_image.sbatch
 set -euo pipefail
 
