@@ -1,0 +1,163 @@
+"""Reader for cardiac surface meshes, for the PhysicsNeMo crash recipe's datapipe.
+
+The recipe's datapipe (``datapipe.CrashBaseDataset``) calls a reader as::
+
+    srcs, dsts, point_data, global_features = reader(
+        data_dir=..., num_samples=..., split=..., global_features_filepath=..., logger=...
+    )
+
+This reader loads one ``run_XXX.vtp`` per simulation from ``data_dir`` and returns the
+positions at a chosen list of saved frames. The first frame in the list is the model
+input (the reference mesh); the remaining frames are the prediction targets.
+
+It differs from the recipe's stock VTP reader in that it reads only the frames it is
+asked for, by name, and fails loudly when something is missing.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from collections.abc import Sequence
+from pathlib import Path
+
+import numpy as np
+import pyvista as pv
+
+from cardiac_surrogate.conventions import displacement_name, frames_available
+
+
+class Reader:
+    """Load selected frames of cardiac surface simulations.
+
+    Parameters
+    ----------
+    frames:
+        Saved-frame indices to load, in the order the model sees them. ``frames[0]`` is
+        the input geometry; ``frames[1:]`` are the targets. For RR80 -> RR40 this is
+        ``[0, 48]``.
+    static_fields:
+        Names of time-independent point arrays to pass through to the datapipe (needed
+        only for arrays listed under ``datapipe.static_features``). ``None`` passes every
+        array that is not a per-frame array.
+    """
+
+    def __init__(self, frames: Sequence[int], static_fields: Sequence[str] | None = None):
+        frames = [int(f) for f in frames]
+        if len(frames) < 2:
+            raise ValueError("frames must list the input frame and at least one target frame")
+        if len(set(frames)) != len(frames):
+            raise ValueError(f"frames contains duplicates: {frames}")
+        self.frames = frames
+        self.static_fields = None if static_fields is None else list(static_fields)
+
+    def __call__(
+        self,
+        data_dir: str,
+        num_samples: int,
+        split: str | None = None,
+        global_features_filepath: str | None = None,
+        logger=None,
+        **kwargs,
+    ):
+        run_files = find_run_files(data_dir)
+        if len(run_files) < num_samples:
+            raise ValueError(
+                f"{split or 'dataset'}: {num_samples} samples requested but only "
+                f"{len(run_files)} .vtp files found in {data_dir}"
+            )
+        run_files = run_files[:num_samples]
+
+        all_global = None
+        if global_features_filepath is not None:
+            all_global = _load_global_features(global_features_filepath)
+
+        # The recipe's inference script needs one mesh file per frame to write its
+        # predictions into; the stock reader produces them for every non-training split.
+        write_templates = split not in ("train", "validation")
+
+        srcs, dsts, point_data, global_features = [], [], [], []
+        for path in run_files:
+            run_id = path.stem
+            if logger is not None:
+                logger.info(f"Reading {path.name} (frames {self.frames})")
+            mesh = pv.read(path)
+            coords, static = self._extract(mesh, path)
+
+            if all_global is None:
+                global_features.append({})
+            elif run_id in all_global:
+                global_features.append(dict(all_global[run_id]))
+            else:
+                raise KeyError(f"run '{run_id}' not found in {global_features_filepath}")
+
+            if write_templates:
+                _write_frame_templates(mesh, coords, Path(f"./output_{run_id}"))
+
+            point_data.append({"coords": coords, "point_data": static})
+            # Edges are used only by the graph datapipe, which this reader does not support.
+            srcs.append(np.zeros(0, dtype=np.int64))
+            dsts.append(np.zeros(0, dtype=np.int64))
+
+        return srcs, dsts, point_data, global_features
+
+    def _extract(self, mesh: pv.DataSet, path: Path) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+        """Return positions ``[T, N, 3]`` at the selected frames and the static arrays."""
+        names = list(mesh.point_data.keys())
+        missing = [f for f in self.frames if displacement_name(f) not in names]
+        if missing:
+            raise KeyError(
+                f"{path}: no displacement array for frame(s) {missing}. "
+                f"Frames in this file: {frames_available(names)}"
+            )
+
+        points = np.asarray(mesh.points, dtype=np.float32)
+        coords = np.stack(
+            [points + np.asarray(mesh.point_data[displacement_name(f)], dtype=np.float32)
+             for f in self.frames]
+        )
+        if not np.isfinite(coords).all():
+            raise ValueError(f"{path}: non-finite positions in frames {self.frames}")
+
+        if self.static_fields is None:
+            keep = [n for n in names if not _is_frame_array(n)]
+        else:
+            absent = [n for n in self.static_fields if n not in names]
+            if absent:
+                raise KeyError(f"{path}: static field(s) {absent} not found")
+            keep = self.static_fields
+        static = {n: np.asarray(mesh.point_data[n]) for n in keep}
+        return coords, static
+
+
+def find_run_files(data_dir: str | os.PathLike) -> list[Path]:
+    """All ``.vtp`` files directly inside ``data_dir``, sorted by name."""
+    data_dir = Path(data_dir)
+    if not data_dir.is_dir():
+        raise FileNotFoundError(f"data directory not found: {data_dir}")
+    return sorted(p for p in data_dir.iterdir() if p.suffix.lower() == ".vtp")
+
+
+def _is_frame_array(name: str) -> bool:
+    stem, sep, suffix = name.rpartition("_t")
+    return bool(sep) and bool(stem) and len(suffix) == 3 and suffix.isdigit()
+
+
+def _load_global_features(path: str | os.PathLike) -> dict[str, dict[str, float]]:
+    path = Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(f"global features file not found: {path}")
+    with open(path) as f:
+        data = json.load(f)
+    if not isinstance(data, dict) or not all(isinstance(v, dict) for v in data.values()):
+        raise TypeError(f"{path} must map run IDs to {{feature: value}} dictionaries")
+    return data
+
+
+def _write_frame_templates(mesh: pv.DataSet, coords: np.ndarray, out_dir: Path) -> None:
+    """Write ``frame_000.vtp``, ``frame_001.vtp``, ... holding the mesh at each selected frame."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for j, pos in enumerate(coords):
+        frame_mesh = pv.PolyData(pos.copy(), mesh.faces.copy())
+        frame_mesh.point_data["displacement"] = pos - coords[0]
+        frame_mesh.save(out_dir / f"frame_{j:03d}.vtp")

@@ -1,0 +1,25 @@
+# Third-party checkouts (see scripts/setup_external.sh)
+external/
+
+# Data, results and containers never go in git
+data/
+outputs/
+runs/
+*.vtp
+*.vtu
+*.sif
+*.pt
+*.mdlus
+checkpoints/
+tensorboard_logs/
+
+# Local environment files (copy from *.example.sh)
+scripts/*/env.sh
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.DS_Store

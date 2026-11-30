@@ -1,0 +1,92 @@
+# Rules for agents working in this repository
+
+This repository will be public. Keep it small, reproducible and free of anything
+machine- or person-specific. Read this file before adding or moving anything.
+
+## What this project is
+
+A neural surrogate for cardiac mechanics. It trains PhysicsNeMo's GeoTransolver to predict
+deformed heart geometry from a reference mesh plus scalar model parameters, using
+finite-element simulations as training data. Training and inference are run with the
+**unmodified** PhysicsNeMo crash recipe; this repository adds the data reader, the
+experiment configs and the data-preparation code around it.
+
+## Where things go
+
+| Path | Contents |
+|---|---|
+| `src/cardiac_surrogate/` | Importable library code. `readers/` for datapipe readers, `data/` for dataset preparation, `conventions.py` for shared names. |
+| `conf/` | Hydra configs. Experiment configs at the top level; component configs in the recipe's group folders (`reader/`, `model/`, ...). |
+| `scripts/` | Thin command-line entry points that call into `src/`. No logic that needs testing lives here. |
+| `scripts/<cluster>/` | Job scripts and environment templates for one cluster (e.g. `sherlock/`). Nothing cluster-specific goes anywhere else. |
+| `docs/` | Human documentation. `dataset.md` describes the data; `dataset_spec.md` is the specification given to the data generator. |
+| `tests/` | Pytest tests. `synthetic.py` builds the tiny fake dataset they run on. |
+| `external/` | Git-ignored third-party checkouts created by `scripts/setup_external.sh`. |
+
+If something does not fit this table, propose a place for it before creating a new
+top-level folder.
+
+## Hard rules
+
+1. **Never commit data or results.** No meshes (`.vtp`, `.vtu`), datasets, checkpoints,
+   logs, figures generated from real runs, or container images. They live outside the
+   repository and are located through environment variables.
+2. **No machine- or person-specific values.** No absolute paths, usernames, allocation or
+   project IDs, hostnames of private machines, e-mail addresses, tokens or keys. Paths come
+   from `CARDIAC_DATA_ROOT`, `CARDIAC_RUNS_DIR` and the other variables in
+   `scripts/sherlock/env.example.sh`. Real values go in the git-ignored `env.sh`.
+3. **Do not edit `external/`.** Change behavior by adding a reader or a config. If the
+   recipe truly must change, stop and ask; do not patch it in place.
+4. **The PhysicsNeMo version is pinned** in `scripts/setup_external.sh` and must match the
+   container image named in `scripts/sherlock/pull_image.sbatch`. Change both together,
+   deliberately, and say so in the commit message.
+5. **Do not commit, push, or create a remote unless asked.**
+6. **No subject information beyond the study IDs already in use** (e.g. `TR-1311`).
+
+## Experiments are configs, not code
+
+- One file per experiment in `conf/`, named `<subject>_<mesh>_<input>_to_<target>.yaml`
+  (for example `tr1311_surface_rr80_to_rr40.yaml`). `experiment_name` equals the file name.
+- Start each config with a comment stating input, output and model.
+- **Never edit a config that has produced reported results.** Copy it under a new name.
+- Keep the linked values consistent, and keep the comments that say so:
+  `training.num_time_steps == len(reader.frames)`,
+  `model.out_dim == (num_time_steps - 1) * 3` (plus widths of `dynamic_targets`),
+  `model.global_dim == len(datapipe.global_features)`,
+  `model.functional_dim == 3 + total width of datapipe.static_features`.
+- Every array under `datapipe.static_features` must also be listed in `reader.static_fields`.
+
+## Data conventions
+
+These are defined once in `src/cardiac_surrogate/conventions.py` and described in
+`docs/dataset.md`. Use the helpers; do not re-type the patterns.
+
+- Runs are `run_000` ... `run_127`, numbered by Sobol index. A file's stem is its run ID,
+  and failed runs are never renumbered.
+- Per-frame arrays are `<field>_tKKK`, where `KKK` is the **original** saved-frame index
+  (000-079), also in extracted datasets. Frame 000 is RR80; frame 048 is RR40.
+- Positions at a frame are `points + displacement_tKKK`. Mesh points are the RR80 geometry.
+- Units: mm, s, Pa, mL. Model parameters are fed to the network scaled to [0, 1]
+  (`global_features.json`); raw values are in `parameters_raw.json`.
+- The train / validation / test split is the one in the dataset's `splits.json`. Do not
+  re-split, and never use test runs for training, tuning or normalization statistics.
+- Every derived dataset carries a `manifest.json` recording its source, frames, fields and
+  the code commit that produced it.
+
+## Code
+
+- Python 3.10+, formatted and linted with `ruff` (settings in `pyproject.toml`).
+- Library code must import without PhysicsNeMo or PyTorch installed, so tests run on a
+  laptop. Code that needs them belongs in the recipe or behind a lazy import.
+- Fail loudly with a message that names the file and what was expected. Do not fall back
+  silently when data is missing.
+- New readers and data-preparation code need tests that run on the synthetic dataset.
+  Run `python -m pytest` before finishing; it takes a few seconds.
+
+## Documentation
+
+- Update `docs/dataset.md` when the dataset, its conventions or the extraction change.
+- Update `README.md` when the layout or the commands change.
+- State what was verified and what was not. Do not describe a run as successful unless it
+  was run.
+- Report results with the config name and the git commit they came from.

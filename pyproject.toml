@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cardiac-surrogate"
+version = "0.1.0"
+description = "Neural surrogate for cardiac mechanics: predict deformed heart geometry from a reference mesh and model parameters."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy", "pyvista>=0.43"]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests", "scripts"]
+extend-exclude = ["external"]

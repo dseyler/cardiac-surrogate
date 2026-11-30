@@ -1,0 +1,73 @@
+# cardiac-surrogate
+
+A neural surrogate for cardiac mechanics. Given a heart surface mesh at one point of the
+cardiac cycle and a few constitutive-model parameters, it predicts the deformed geometry
+at a later point, in a single network evaluation instead of a finite-element simulation.
+
+The model is [GeoTransolver](https://github.com/NVIDIA/physicsnemo) from NVIDIA PhysicsNeMo,
+trained with PhysicsNeMo's crash-dynamics recipe used unmodified. This repository provides
+what that recipe needs for cardiac data: a reader, experiment configs, and the code that
+prepares a compact training set from the simulation output.
+
+**Status:** the reader and data preparation are implemented and unit-tested on synthetic
+data. No model has been trained with this repository yet.
+
+## Current experiment
+
+| | |
+|---|---|
+| Config | `conf/tr1311_surface_rr80_to_rr40.yaml` |
+| Input | Biventricular surface mesh at RR80 (34,798 nodes) and 5 parameters: `tau_max`, `param_a`, `param_a4f`, `b`, `b4f` |
+| Output | Node positions at RR40 |
+| Data | 112 simulations of one subject: 88 train, 10 validation, 14 test |
+
+See [docs/dataset.md](docs/dataset.md) for the dataset.
+
+## Layout
+
+```
+src/cardiac_surrogate/   library: readers/, data/ (extraction), conventions.py
+conf/                    experiment configs, layered over the recipe's own conf/
+scripts/                 command-line entry points; scripts/sherlock/ for that cluster
+docs/                    dataset description, dataset specification, cluster guide
+tests/                   unit tests on a synthetic dataset
+external/                pinned PhysicsNeMo checkout (git-ignored, created by setup)
+```
+
+## Quick start
+
+```bash
+# 1. Fetch the pinned PhysicsNeMo recipe (v2.2.0) into external/
+scripts/setup_external.sh
+
+# 2. Build the compact training set from the full simulation output
+python scripts/extract_compact_dataset.py --source <full dataset> --output <compact dataset>
+
+# 3. Train and run inference, inside an environment with PhysicsNeMo 2.2.0 and a GPU
+export CARDIAC_DATA_ROOT=<compact dataset>
+export CARDIAC_RUNS_DIR=<folder for run outputs>
+scripts/run_recipe.sh train     tr1311_surface_rr80_to_rr40
+scripts/run_recipe.sh inference tr1311_surface_rr80_to_rr40
+```
+
+Each run writes its normalization statistics, checkpoints, TensorBoard logs and predicted
+meshes to `$CARDIAC_RUNS_DIR/<config name>/`. Hydra overrides can be appended, for example
+`training.epochs=2` for a smoke test.
+
+[docs/running_on_sherlock.md](docs/running_on_sherlock.md) has the full procedure for the
+Stanford Sherlock cluster, using the PhysicsNeMo container.
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+python -m pytest        # runs without PhysicsNeMo, PyTorch or a GPU
+ruff check .
+```
+
+Contributors and coding agents: read [AGENTS.md](AGENTS.md) first.
+
+## Acknowledgements
+
+Built on [NVIDIA PhysicsNeMo](https://github.com/NVIDIA/physicsnemo) (Apache-2.0). The
+simulations were run with svMultiPhysics and svZeroDSolver.

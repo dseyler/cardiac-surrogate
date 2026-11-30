@@ -1,0 +1,10 @@
+# Reader for cardiac surface meshes (src/cardiac_surrogate/readers/surface_vtp.py).
+_target_: cardiac_surrogate.readers.surface_vtp.Reader
+_convert_: all
+
+# Saved-frame indices to load. The first is the model input, the rest are targets.
+frames: ???
+
+# Time-independent point arrays to hand to the datapipe. List here every array named
+# under datapipe.static_features.
+static_fields: []
