@@ -15,9 +15,9 @@ import datetime as _dt
 import json
 import shutil
 import subprocess
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-from typing import Sequence
 
 import numpy as np
 import pyvista as pv

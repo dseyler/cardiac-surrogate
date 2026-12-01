@@ -15,6 +15,7 @@ dataset where the meshes differ.
 | Mean displacement | `_mean` | The average training displacement, the same for every run | training runs |
 | PCA + Gaussian process | `_pca_gp` | Displacement as a combination of the main modes of the training fields; a Gaussian process per mode maps the parameters to its weight | scikit-learn, CPU |
 | Per-node MLP | `_mlp` | One small network applied to each node separately: position and parameters in, displacement out | PhysicsNeMo, GPU |
+| GeoTransolver, self-attention only | `_selfattn` | GeoTransolver with cross-attention removed; see the ablation section | PhysicsNeMo, GPU |
 
 Reading the comparison:
 
@@ -55,6 +56,40 @@ scripts/run_recipe.sh inference tr1311_surface_rr80_to_rr40_mlp
 
 > The MLP has not been trained yet. Its unit test (`tests/test_pointwise_mlp.py`) needs
 > PhysicsNeMo and is skipped elsewhere.
+
+## GeoTransolver without cross-attention (ablation)
+
+Each GeoTransolver layer mixes two things: self-attention between its slices, and
+cross-attention to a context built from the geometry and the global parameters. The
+model `cardiac_surrogate.models.geotransolver_self_attention.GeoTransolverSelfAttentionOneShot`
+withholds the context, so every layer uses self-attention only.
+
+```bash
+scripts/run_recipe.sh train     tr1311_surface_rr80_to_rr40_selfattn
+scripts/run_recipe.sh inference tr1311_surface_rr80_to_rr40_selfattn
+```
+
+What to keep in mind when reading the comparison:
+
+- **Two linked changes, not one.** In the standard model the parameters reach the network
+  only through the cross-attention context. Without it they are appended to each node's
+  input instead (as in the per-node MLP). Removing cross-attention alone would leave the
+  model unable to see the parameters.
+- **Same size.** The standard model trains 7,110,409 weights; the ablation trains
+  6,985,363 (98.2%). Its cross-attention weights and context tokenizers (104,942 weights)
+  still exist but receive no gradient, so the count printed at start-up (7,090,305)
+  includes them.
+- **Geometry context is dropped too**, which carries no information while every run has
+  the same geometry. The multi-scale local features are kept.
+
+The learned mixing gate is not a substitute for this ablation. Each layer has one scalar
+weight `w` (output = `w` × self-attention + (1 − `w`) × cross-attention), starting at 0.5.
+In the 2000-epoch GeoTransolver run it had moved only to 0.46-0.49 by epoch 800 and was
+flattening. The layers around the gate can rescale either branch, so its value does not
+measure how much each branch matters.
+
+> The ablation has not been trained yet. Its unit test
+> (`tests/test_geotransolver_self_attention.py`) needs PhysicsNeMo and is skipped elsewhere.
 
 ## Evaluation
 
