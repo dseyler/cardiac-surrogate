@@ -39,6 +39,10 @@ SLAB_REGION = 2
 # where the baselines write theirs so one evaluation script reads both.
 PREDICTION_SUBDIR = "predicted_vtps/rank0"
 
+# Static point arrays that are direction vectors: they turn with the heart when a dataset
+# is rotated into a common pose (see data/align.py).
+STATIC_VECTOR_FIELDS = ("fiber", "sheet", "sheet_normal")
+
 _FRAME_SUFFIX = re.compile(r"_t(\d{3})$")
 
 
@@ -66,3 +70,21 @@ def frames_available(array_names, field: str = "displacement") -> list[int]:
         if match and name[: match.start()] == field:
             frames.append(int(match.group(1)))
     return sorted(frames)
+
+
+_RUN_SEPARATOR = "_run_"
+
+
+def qualified_run_id(subject: str, run_id: str) -> str:
+    """Run ID that is unique across subjects: ``("tr1311", "run_017") -> "tr1311_run_017"``."""
+    if not subject.isalnum() or not subject.islower():
+        raise ValueError(f"subject ID must be lowercase letters and digits, got '{subject}'")
+    if not run_id.startswith("run_"):
+        raise ValueError(f"run ID must look like 'run_017', got '{run_id}'")
+    return f"{subject}_{run_id}"
+
+
+def subject_of(run_id: str) -> str | None:
+    """Subject part of a qualified run ID, or ``None`` for a plain ``run_017``."""
+    subject, separator, _ = run_id.partition(_RUN_SEPARATOR)
+    return subject if separator and subject else None

@@ -26,6 +26,24 @@ Reading the comparison:
 - The **per-node MLP** gets the same inputs as GeoTransolver but no exchange of
   information between nodes, so the gap between the two is what the attention adds.
 
+## Several subjects
+
+In a dataset with several subjects the first three baselines are fitted once per
+subject, since each needs identical nodes; the script does this automatically and writes
+all predictions into one run folder per baseline. The per-node MLP and GeoTransolver
+train on all subjects together. `evaluate.py` then adds a table of mean error by subject.
+
+The per-node MLP sees only a node's position and the parameters. Where the aligned hearts
+overlap it cannot tell which heart a node belongs to, so its error there is a measure of
+how much the answer depends on the rest of the shape.
+
+```bash
+python scripts/run_classical_baselines.py --data-root $CARDIAC_DATA_ROOT_TR3 \
+    --target-frame 48 --prefix tr3_surface_rr80_to_rr40
+python scripts/evaluate.py --data-root $CARDIAC_DATA_ROOT_TR3 --target-frame 48 \
+    $CARDIAC_RUNS_DIR/tr3_surface_rr80_to_rr40*
+```
+
 ## Classical baselines
 
 ```bash

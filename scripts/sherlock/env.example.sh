@@ -2,7 +2,8 @@
 # Everything is kept on scratch because home directories on Sherlock are small.
 
 export CARDIAC_REPO=$SCRATCH/cardiac-surrogate
-export CARDIAC_DATA_ROOT=$SCRATCH/cardiac_data/tr1311_surface_compact
+export CARDIAC_DATA_ROOT=$SCRATCH/cardiac_data/tr1311_surface_compact          # tr1311_* configs
+export CARDIAC_DATA_ROOT_TR3=$SCRATCH/cardiac_data/tr3_surface_aligned_compact  # tr3_* configs
 export CARDIAC_RUNS_DIR=$SCRATCH/cardiac_runs
 
 # Python environment with PhysicsNeMo 2.2.0, used inside a Debian Python container

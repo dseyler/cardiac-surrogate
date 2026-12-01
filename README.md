@@ -16,7 +16,9 @@ are included for comparison, with one evaluation script for all of them; see
 **Status:** the pipeline runs end to end on a GPU cluster (training and inference were
 smoke-tested for two epochs). No results from a full training run are reported yet.
 
-## Current experiment
+## Experiments
+
+Single subject:
 
 | | |
 |---|---|
@@ -24,6 +26,15 @@ smoke-tested for two epochs). No results from a full training run are reported y
 | Input | Biventricular surface mesh at RR80 (34,798 nodes) and 5 parameters: `tau_max`, `param_a`, `param_a4f`, `b`, `b4f` |
 | Output | Node positions at RR40 |
 | Data | 112 simulations of one subject: 88 train, 10 validation, 14 test |
+
+Three subjects in one model:
+
+| | |
+|---|---|
+| Config | `conf/tr3_surface_rr80_to_rr40.yaml` |
+| Input | RR80 surface mesh of TR-1311, TR-1321 or TR-1322 (31,334 to 34,798 nodes), centred and rotated to a common pose by shape, and the same 5 parameters |
+| Output | Node positions at RR40 |
+| Data | 345 simulations: 276 train, 27 validation, 42 test (the same held-out parameter sets in every subject) |
 
 See [docs/dataset.md](docs/dataset.md) for the dataset.
 

@@ -48,7 +48,9 @@ top-level folder.
 - One file per experiment in `conf/`, named `<subject>_<mesh>_<input>_to_<target>.yaml`
   (for example `tr1311_surface_rr80_to_rr40.yaml`). `experiment_name` equals the file name.
   The plain name is the GeoTransolver experiment; the same experiment with another model
-  adds a suffix (`..._mlp.yaml`) and changes nothing but the model.
+  adds a suffix (`..._mlp.yaml`) and changes nothing but the model. `tr3` in place of a
+  subject means the three subjects TR-1311, TR-1321 and TR-1322 together; those configs
+  read `CARDIAC_DATA_ROOT_TR3`.
 - Start each config with a comment stating input, output and model.
 - **Never edit a config that has produced reported results.** Copy it under a new name.
 - Keep the linked values consistent, and keep the comments that say so:
@@ -72,6 +74,10 @@ These are defined once in `src/cardiac_surrogate/conventions.py` and described i
   (`global_features.json`); raw values are in `parameters_raw.json`.
 - The train / validation / test split is the one in the dataset's `splits.json`. Do not
   re-split, and never use test runs for training, tuning or normalization statistics.
+- In a dataset with several subjects, run IDs are `<subject>_run_XXX` (subject in
+  lowercase letters and digits, e.g. `tr1311`); use `qualified_run_id` and `subject_of`
+  from `conventions.py`, never string handling of your own. Hearts are stored centred and
+  rotated to a common pose; the manifest holds each subject's transform.
 - Every derived dataset carries a `manifest.json` recording its source, frames, fields and
   the code commit that produced it.
 

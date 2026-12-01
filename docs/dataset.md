@@ -37,7 +37,25 @@ fraction, `ed_frame`, `es_frame`, status).
 - **112 converged, 16 failed.** Failed runs keep their IDs and have no mesh files.
 - **The failures cluster at low `b`:** 14 of the 16 have `b` < 1.3, and 12 of the 18 runs
   with `b` < 0.85 failed. A model trained on this data has little support there.
-- **Split** (`splits.json`, fixed seed): 88 train / 10 validation / 14 test.
+- **Split** (`splits.json`, fixed seed): 88 train / 10 validation / 14 test when the
+  single-subject experiments were run. The split was regenerated when the other subjects
+  were added (see below), so the single-subject compact dataset keeps the older one.
+
+### Three subjects
+
+TR-1321 and TR-1322 were simulated with the same 128-point design, the same circulation
+model and the same timing as TR-1311, so `run_017` has the same parameter values in all
+three and frame 048 is RR40 in each. Geometry, mesh and fibres differ between subjects.
+
+| Subject | Surface nodes | Converged runs | Train / validation / test |
+|---|---|---|---|
+| TR-1311 | 34,798 | 112 | 89 / 9 / 14 |
+| TR-1321 | 34,027 | 118 | 95 / 9 / 14 |
+| TR-1322 | 31,334 | 115 | 92 / 9 / 14 |
+
+The three `splits.json` files share one split by run ID: the same 14 test and 9 validation
+parameter sets in every subject. Results on this split are not comparable with those of
+the earlier single-subject split.
 
 ## Frames and cardiac phases
 
@@ -111,7 +129,40 @@ selected frames only (by default every 4th frame, 000 to 076). **Frame indices a
 original ones**, so `displacement_t048` is RR40 in both datasets. Stress and strain are
 left out unless requested with `--fields`.
 
+### Several subjects in one dataset
+
+Given several sources, the script writes one dataset in which every heart is in a common
+pose and every run ID carries its subject:
+
+```bash
+python scripts/extract_compact_dataset.py \
+    --source tr1311=<TR-1311 dataset> --source tr1321=<TR-1321 dataset> \
+    --source tr1322=<TR-1322 dataset> --reference tr1311 --output <aligned dataset>
+```
+
+- **Run IDs** become `<subject>_run_XXX` in the file names, `global_features.json`,
+  `splits.json` and `parameters_raw.json`. Each subject keeps its own split.
+- **Pose.** Each heart is moved to `x' = R (x - c)`: `c` is the area-weighted centroid of
+  its RR80 surface, so every heart is centred at the origin, and `R` rotates it about
+  that point onto the reference subject. `R` is found from the shape alone (iterative
+  closest point between the surface nodes); no labels, fibres or landmarks are used. The
+  reference subject has `R` = identity. Displacements and the fibre, sheet and
+  sheet-normal vectors are rotated with `R`; tensor fields such as stress are refused.
+- **Undoing it.** `manifest.json` records `c` and `R` per subject, with the rotation angle
+  and the mean surface distance to the reference before and after rotating. A position
+  goes back to the original frame as `x = R^T x' + c`. Distances, and so all errors in
+  mm, are the same in both frames.
+- **Why not principal axes.** For these hearts they fit worse than centring alone and
+  left the direction of the axes ambiguous (one heart came out turned by 180 degrees).
+
+For TR-1311, TR-1321 and TR-1322 the centred hearts are about 2.0 mm apart on average
+(mean nearest-surface-node distance), and about 1.8 mm after rotations of roughly 6 and 9
+degrees.
+
 ## How the reader uses it
+
+The reader needs no change for several subjects: it takes the file name as the run ID
+and accepts a different node count in every file.
 
 `cardiac_surrogate.readers.surface_vtp.Reader(frames=[0, 48])` returns, for each run,
 positions at the listed frames. The first frame is the network input and the rest are the

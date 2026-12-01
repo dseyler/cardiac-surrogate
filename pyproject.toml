@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Neural surrogate for cardiac mechanics: predict deformed heart geometry from a reference mesh and model parameters."
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["numpy", "pyvista>=0.43"]
+dependencies = ["numpy", "pyvista>=0.43", "scipy"]
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff", "scikit-learn"]

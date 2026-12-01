@@ -8,7 +8,12 @@ from pathlib import Path
 import numpy as np
 import pyvista as pv
 
-from cardiac_surrogate.conventions import PREDICTION_SUBDIR, SLAB_REGION, displacement_name
+from cardiac_surrogate.conventions import (
+    PREDICTION_SUBDIR,
+    SLAB_REGION,
+    displacement_name,
+    subject_of,
+)
 
 
 def node_error_summary(predicted: np.ndarray, exact: np.ndarray) -> dict[str, float]:
@@ -56,7 +61,8 @@ def evaluate_run_dir(
 
     The truth is ``points + displacement_t<target_frame>`` from
     ``<data_root>/<split>/run_XXX.vtp``. Errors are reported over all nodes and, where the
-    dataset has a ``region`` array, separately for heart tissue and for the slab.
+    dataset has a ``region`` array, separately for heart tissue and for the slab. For a
+    dataset with several subjects the summary is also given per subject (``by_subject``).
     """
     predictions = find_predictions(run_dir)
     array = displacement_name(target_frame)
@@ -83,6 +89,25 @@ def evaluate_run_dir(
                 entry["slab"] = node_error_summary(predicted[slab], exact[slab])
         per_run[run_id] = entry
 
+    subjects = sorted({subject_of(r) for r in per_run} - {None})
+    result = {
+        "units": "mm",
+        "split": split,
+        "target_frame": target_frame,
+        "n_runs": len(per_run),
+        "summary": _summarize(per_run),
+    }
+    if len(subjects) > 1:
+        result["by_subject"] = {
+            s: _summarize({r: e for r, e in per_run.items() if subject_of(r) == s})
+            for s in subjects
+        }
+    result["per_run"] = per_run
+    return result
+
+
+def _summarize(per_run: dict) -> dict:
+    """Aggregate per-run node errors: mean over runs, worst run, largest single-node error."""
     groups = sorted({g for entry in per_run.values() for g in entry})
     summary = {}
     for group in groups:
@@ -90,16 +115,10 @@ def evaluate_run_dir(
         means = {r: m["mean"] for r, m in runs.items()}
         worst = max(means, key=means.get)
         summary[group] = {
+            "n_runs": len(runs),
             "mean_error": float(np.mean(list(means.values()))),
             "worst_run": worst,
             "worst_run_mean_error": means[worst],
             "max_error": float(max(m["max"] for m in runs.values())),
         }
-    return {
-        "units": "mm",
-        "split": split,
-        "target_frame": target_frame,
-        "n_runs": len(per_run),
-        "summary": summary,
-        "per_run": per_run,
-    }
+    return summary

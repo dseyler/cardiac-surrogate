@@ -1,0 +1,62 @@
+# Experiment: three subjects (TR-1311, TR-1321, TR-1322), surface mesh, RR80 -> RR40.
+#
+# Input : RR80 surface mesh (saved frame 000; one mesh per subject, centred and rotated to a
+#         common pose by shape) + 5 model parameters. No fibres or anatomical coordinates.
+# Output: node positions at RR40 (saved frame 048).
+# Model : GeoTransolver, one-shot (a single forward pass, no time stepping).
+#
+# Run with scripts/run_recipe.sh, which layers this file over the PhysicsNeMo crash
+# recipe's own conf/ folder. Required environment variables:
+#   CARDIAC_DATA_ROOT_TR3  aligned three-subject compact dataset root (contains train/,
+#                          validation/, test/; run files are named <subject>_run_XXX.vtp)
+#   CARDIAC_RUNS_DIR   where run folders (stats, checkpoints, logs) are written
+
+hydra:
+  job:
+    chdir: True
+  run:
+    dir: ${oc.env:CARDIAC_RUNS_DIR}/${experiment_name}
+
+experiment_name: tr3_surface_rr80_to_rr40
+
+defaults:
+  - reader: cardiac_surface_vtp
+  - datapipe: point_cloud
+  - model: geotransolver_one_shot
+  - training: default
+  - inference: default
+  - _self_
+
+reader:
+  frames: [0, 48]          # RR80 (input), RR40 (target)
+
+training:
+  raw_data_dir: ${oc.env:CARDIAC_DATA_ROOT_TR3}/train
+  raw_data_dir_validation: ${oc.env:CARDIAC_DATA_ROOT_TR3}/validation
+  global_features_filepath: ${oc.env:CARDIAC_DATA_ROOT_TR3}/global_features.json
+  num_time_steps: 2        # must equal len(reader.frames)
+  num_training_samples: 276    # 89 + 95 + 92
+  num_validation_samples: 27   # 9 per subject
+  optimizer: muon
+  epochs: 700              # about the same number of updates as 2000 epochs on one subject
+  validation_freq: 20
+  save_checkpoint_freq: 50
+
+inference:
+  raw_data_dir_test: ${oc.env:CARDIAC_DATA_ROOT_TR3}/test
+
+datapipe:
+  static_features: []      # coordinates only: the model must tell the hearts apart by shape
+  dynamic_targets: []      # positions only
+  global_features:         # scaled to [0, 1] in global_features.json
+    - tau_max
+    - param_a
+    - param_a4f
+    - b
+    - b4f
+  sample_type: all_time_steps
+
+model:
+  functional_dim: 3        # coords (3) + width of static_features (0)
+  out_dim: 3               # (num_time_steps - 1) * 3
+  global_dim: 5            # must equal len(datapipe.global_features)

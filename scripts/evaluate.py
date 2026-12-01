@@ -60,6 +60,15 @@ def main() -> None:
                 continue
             print(f"{name:<{width}}  {s['mean_error']:>8.3f}  {s['worst_run_mean_error']:>10.3f}  "
                   f"{s['max_error']:>9.3f}  {s['worst_run']}")
+    subjects = sorted({s for r in results.values() for s in r.get("by_subject", {})})
+    if subjects:
+        print("\n[all nodes, mean error by subject]")
+        print(f"{'model':<{width}}  " + "  ".join(f"{s:>9}" for s in subjects))
+        for name, result in results.items():
+            by_subject = result.get("by_subject", {})
+            cells = [f"{by_subject[s]['all']['mean_error']:>9.3f}" if s in by_subject else f"{'-':>9}"
+                     for s in subjects]
+            print(f"{name:<{width}}  " + "  ".join(cells))
     print("\nmean: node error averaged over nodes, then runs. worst run: highest per-run mean. "
           "max node: largest single-node error in any run.")
 

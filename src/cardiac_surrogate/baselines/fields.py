@@ -20,6 +20,7 @@ from cardiac_surrogate.conventions import (
     SPLITS,
     displacement_name,
     frames_available,
+    subject_of,
 )
 from cardiac_surrogate.readers.surface_vtp import find_run_files, load_global_features
 
@@ -43,14 +44,22 @@ def load_split(
     split: str,
     target_frame: int,
     parameters: Sequence[str] = PARAMETERS,
+    subject: str | None = None,
 ) -> SplitFields:
-    """Read every run of ``split`` from a compact dataset rooted at ``data_root``."""
+    """Read every run of ``split`` from a compact dataset rooted at ``data_root``.
+
+    In a dataset holding several subjects, ``subject`` selects the runs of one of them;
+    the runs loaded together must share one mesh.
+    """
     if split not in SPLITS:
         raise ValueError(f"unknown split '{split}', expected one of {SPLITS}")
     data_root = Path(data_root)
     run_files = find_run_files(data_root / split)
+    if subject is not None:
+        run_files = [p for p in run_files if subject_of(p.stem) == subject]
     if not run_files:
-        raise FileNotFoundError(f"no .vtp files in {data_root / split}")
+        of_subject = f" for subject '{subject}'" if subject else ""
+        raise FileNotFoundError(f"no .vtp files{of_subject} in {data_root / split}")
     all_params = load_global_features(data_root / "global_features.json")
     array = displacement_name(target_frame)
 
@@ -75,7 +84,8 @@ def load_split(
         elif run_points.shape != points.shape or not np.allclose(run_points, points, atol=1e-4):
             raise ValueError(
                 f"{path}: reference mesh differs from {run_files[0].name}. These baselines "
-                "need the same nodes in the same order in every run."
+                "need the same nodes in the same order in every run (in a dataset with "
+                "several subjects, load one subject at a time)."
             )
         run_ids.append(run_id)
         params.append([float(all_params[run_id][p]) for p in parameters])
@@ -109,3 +119,11 @@ def write_predictions(
         out_dir = Path(run_dir) / PREDICTION_SUBDIR / run_id
         out_dir.mkdir(parents=True, exist_ok=True)
         mesh.save(out_dir / "frame_000_pred.vtp")
+
+
+def subjects_in(data_root: str | os.PathLike, split: str = "train") -> list[str | None]:
+    """Subject IDs present in a split, sorted; ``[None]`` for a single-subject dataset."""
+    found = {subject_of(p.stem) for p in find_run_files(Path(data_root) / split)}
+    if None in found and len(found) > 1:
+        raise ValueError(f"{Path(data_root) / split} mixes qualified and plain run IDs")
+    return sorted(found, key=lambda s: s or "")
