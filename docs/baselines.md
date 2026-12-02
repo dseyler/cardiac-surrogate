@@ -15,6 +15,7 @@ dataset where the meshes differ.
 | Mean displacement | `_mean` | The average training displacement, the same for every run | training runs |
 | PCA + Gaussian process | `_pca_gp` | Displacement as a combination of the main modes of the training fields; a Gaussian process per mode maps the parameters to its weight | scikit-learn, CPU |
 | Per-node MLP | `_mlp` | One small network applied to each node separately: position and parameters in, displacement out | PhysicsNeMo, GPU |
+| Per-node MLP with local geometry | `_mlp_local` | The per-node MLP plus GeoTransolver's ball-query features: each node also sees the positions of its neighbours within about 5 mm, but nothing further away | PhysicsNeMo, GPU |
 | GeoTransolver, self-attention only | `_selfattn` | GeoTransolver with cross-attention removed; see the ablation section | PhysicsNeMo, GPU |
 
 Reading the comparison:
@@ -39,7 +40,19 @@ how much the answer depends on the rest of the shape.
 
 The networks have one config each: `tr3_surface_rr80_to_rr40` (GeoTransolver),
 `tr3_surface_rr80_to_rr40_selfattn` (GeoTransolver without cross-attention, see the
-ablation section) and `tr3_surface_rr80_to_rr40_mlp`.
+ablation section), `tr3_surface_rr80_to_rr40_mlp` and `tr3_surface_rr80_to_rr40_mlp_local`.
+
+The per-node MLP with local geometry
+(`cardiac_surrogate.models.pointwise_mlp_local.PointwiseMLPLocalOneShot`) gives the MLP
+the ball-query features GeoTransolver computes, with GeoTransolver's settings: for radii
+0.05 and 0.25 in normalised coordinates (about 1 mm and 5 mm here), up to 8 and 32
+neighbouring positions go through a small network (PhysicsNeMo's
+`GeometricFeatureProcessor`) that is trained with the MLP. It is not told which heart a
+node belongs to. The three networks then separate two ingredients:
+
+- **MLP → MLP with local geometry:** what knowing the shape of a node's neighbourhood adds.
+- **MLP with local geometry → GeoTransolver:** what exchanging information across the
+  whole heart adds on top.
 
 ```bash
 python scripts/run_classical_baselines.py --data-root $CARDIAC_DATA_ROOT_TR3 \
