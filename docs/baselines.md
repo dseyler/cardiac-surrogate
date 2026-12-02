@@ -37,6 +37,10 @@ The per-node MLP sees only a node's position and the parameters. Where the align
 overlap it cannot tell which heart a node belongs to, so its error there is a measure of
 how much the answer depends on the rest of the shape.
 
+The networks have one config each: `tr3_surface_rr80_to_rr40` (GeoTransolver),
+`tr3_surface_rr80_to_rr40_selfattn` (GeoTransolver without cross-attention, see the
+ablation section) and `tr3_surface_rr80_to_rr40_mlp`.
+
 ```bash
 python scripts/run_classical_baselines.py --data-root $CARDIAC_DATA_ROOT_TR3 \
     --target-frame 48 --prefix tr3_surface_rr80_to_rr40

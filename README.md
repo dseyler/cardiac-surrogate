@@ -31,7 +31,7 @@ Three subjects in one model:
 
 | | |
 |---|---|
-| Config | `conf/tr3_surface_rr80_to_rr40.yaml` |
+| Config | `conf/tr3_surface_rr80_to_rr40.yaml` (also `_selfattn` and `_mlp` variants) |
 | Input | RR80 surface mesh of TR-1311, TR-1321 or TR-1322 (31,334 to 34,798 nodes), centred and rotated to a common pose by shape, and the same 5 parameters |
 | Output | Node positions at RR40 |
 | Data | 345 simulations: 276 train, 27 validation, 42 test (the same held-out parameter sets in every subject) |
