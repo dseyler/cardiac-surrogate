@@ -18,13 +18,13 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
 import pyvista as pv
 
-from cardiac_surrogate.conventions import displacement_name, frames_available
+from cardiac_surrogate.conventions import displacement_name, frames_available, subject_of
 
 
 class Reader:
@@ -40,9 +40,19 @@ class Reader:
         Names of time-independent point arrays to pass through to the datapipe (needed
         only for arrays listed under ``datapipe.static_features``). ``None`` passes every
         array that is not a per-frame array.
+    subjects:
+        For a dataset with several subjects: which subjects each split reads, e.g.
+        ``{"train": ["tr1311", "tr1321"], "validation": ["tr1322"]}`` to train on two
+        subjects and validate on a third. A split that is not listed reads every file.
+        Only ``train`` and ``validation`` can be listed. ``None`` reads every file.
     """
 
-    def __init__(self, frames: Sequence[int], static_fields: Sequence[str] | None = None):
+    def __init__(
+        self,
+        frames: Sequence[int],
+        static_fields: Sequence[str] | None = None,
+        subjects: Mapping[str, Sequence[str]] | None = None,
+    ):
         frames = [int(f) for f in frames]
         if len(frames) < 2:
             raise ValueError("frames must list the input frame and at least one target frame")
@@ -50,6 +60,7 @@ class Reader:
             raise ValueError(f"frames contains duplicates: {frames}")
         self.frames = frames
         self.static_fields = None if static_fields is None else list(static_fields)
+        self.subjects = _check_subjects(subjects)
 
     def __call__(
         self,
@@ -61,6 +72,11 @@ class Reader:
         **kwargs,
     ):
         run_files = find_run_files(data_dir)
+        wanted = self.subjects.get(split)
+        if wanted is not None:
+            run_files = _keep_subjects(run_files, wanted, split, data_dir, num_samples)
+            if logger is not None:
+                logger.info(f"{split}: {len(run_files)} runs of subjects {wanted}")
         if len(run_files) < num_samples:
             raise ValueError(
                 f"{split or 'dataset'}: {num_samples} samples requested but only "
@@ -136,6 +152,48 @@ def find_run_files(data_dir: str | os.PathLike) -> list[Path]:
     if not data_dir.is_dir():
         raise FileNotFoundError(f"data directory not found: {data_dir}")
     return sorted(p for p in data_dir.iterdir() if p.suffix.lower() == ".vtp")
+
+
+_FILTERABLE_SPLITS = ("train", "validation")
+
+
+def _check_subjects(subjects: Mapping[str, Sequence[str]] | None) -> dict[str, list[str]]:
+    """Validate the ``subjects`` argument and return it as ``{split: [subject, ...]}``."""
+    if subjects is None:
+        return {}
+    if not isinstance(subjects, Mapping):
+        raise TypeError(
+            "subjects must map a split to a list of subject IDs, "
+            f"e.g. {{'train': ['tr1311']}}; got {subjects!r}"
+        )
+    checked = {}
+    for split, ids in subjects.items():
+        if split not in _FILTERABLE_SPLITS:
+            raise ValueError(
+                f"subjects can be set for {_FILTERABLE_SPLITS} only, not '{split}': "
+                "inference predicts every file in the test folder"
+            )
+        if isinstance(ids, str) or not ids:
+            raise ValueError(f"subjects.{split} must be a non-empty list of subject IDs, got {ids!r}")
+        checked[split] = [str(s) for s in ids]
+    return checked
+
+
+def _keep_subjects(
+    run_files: list[Path], wanted: list[str], split: str, data_dir, num_samples: int
+) -> list[Path]:
+    """The files of the wanted subjects; their number must be exactly ``num_samples``."""
+    kept = [p for p in run_files if subject_of(p.stem) in wanted]
+    absent = [s for s in wanted if not any(subject_of(p.stem) == s for p in kept)]
+    if absent:
+        raise ValueError(f"{split}: no files of subject(s) {absent} in {data_dir}")
+    if len(kept) != num_samples:
+        # Taking the first num_samples files by name would drop a whole subject.
+        raise ValueError(
+            f"{split}: {num_samples} samples requested but subjects {wanted} have "
+            f"{len(kept)} .vtp files in {data_dir}; the two must be equal"
+        )
+    return kept
 
 
 def _is_frame_array(name: str) -> bool:

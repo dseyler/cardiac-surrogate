@@ -2,7 +2,10 @@ import numpy as np
 import pytest
 import pyvista as pv
 
+from cardiac_surrogate.conventions import subject_of
+from cardiac_surrogate.data.extract import extract_multi_subject
 from cardiac_surrogate.readers.surface_vtp import Reader
+from synthetic import heart_like_shape, make_full_dataset
 
 
 def read(compact_dataset, split="train", n=3, frames=(0, 8), **kw):
@@ -89,3 +92,67 @@ def test_train_split_writes_nothing(compact_dataset, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     read(compact_dataset)
     assert not list(tmp_path.iterdir())
+
+
+# ---- several subjects: reading only some of them in a split ----
+
+
+@pytest.fixture(scope="module")
+def two_subject_dataset(tmp_path_factory):
+    """Subjects "aa" and "bb" in one dataset: 3 training runs, 1 validation and 1 test run each."""
+    root = tmp_path_factory.mktemp("subjects")
+    a = make_full_dataset(root / "a", surface=heart_like_shape(60), n_frames=9)
+    b = make_full_dataset(root / "b", surface=heart_like_shape(50), n_frames=9)
+    out = root / "aligned"
+    extract_multi_subject({"aa": a, "bb": b}, out, frames=[0, 8], reference="aa")
+    return out
+
+
+def subjects_read(dataset, split, n, subjects):
+    """Subject of every run the reader returns, told apart by their node counts."""
+    n_nodes = {}
+    for path in sorted((dataset / "train").glob("*.vtp")):
+        n_nodes.setdefault(pv.read(path).n_points, subject_of(path.stem))
+    assert len(n_nodes) == 2
+    _, _, point_data, global_features = read(dataset, split=split, n=n, subjects=subjects)
+    assert len(point_data) == len(global_features) == n
+    return [n_nodes[rec["coords"].shape[1]] for rec in point_data]
+
+
+def test_subjects_are_selected_per_split(two_subject_dataset):
+    held_out = {"train": ["aa"], "validation": ["bb"]}
+    assert subjects_read(two_subject_dataset, "train", 3, held_out) == ["aa"] * 3
+    assert subjects_read(two_subject_dataset, "validation", 1, held_out) == ["bb"]
+    both = {"train": ["aa", "bb"]}
+    assert subjects_read(two_subject_dataset, "train", 6, both) == ["aa"] * 3 + ["bb"] * 3
+
+
+def test_unlisted_splits_read_every_subject(two_subject_dataset, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # the test split writes frame templates
+    only_train = {"train": ["aa"]}
+    assert subjects_read(two_subject_dataset, "validation", 2, only_train) == ["aa", "bb"]
+    assert subjects_read(two_subject_dataset, "test", 2, only_train) == ["aa", "bb"]
+    # Inference hands the reader one file at a time, of any subject.
+    assert subjects_read(two_subject_dataset, "test", 1, {"train": ["bb"]}) == ["aa"]
+
+
+def test_sample_count_must_match_the_selected_subjects(two_subject_dataset):
+    for n in (2, 4):
+        with pytest.raises(ValueError, match="must be equal"):
+            read(two_subject_dataset, n=n, subjects={"train": ["aa"]})
+
+
+def test_subject_without_files_is_an_error(two_subject_dataset):
+    with pytest.raises(ValueError, match=r"no files of subject\(s\) \['cc'\]"):
+        read(two_subject_dataset, n=3, subjects={"train": ["aa", "cc"]})
+
+
+def test_subjects_validation():
+    with pytest.raises(ValueError, match="test folder"):
+        Reader(frames=[0, 8], subjects={"test": ["aa"]})
+    with pytest.raises(ValueError, match="non-empty list"):
+        Reader(frames=[0, 8], subjects={"train": []})
+    with pytest.raises(ValueError, match="non-empty list"):
+        Reader(frames=[0, 8], subjects={"train": "aa"})
+    with pytest.raises(TypeError, match="must map"):
+        Reader(frames=[0, 8], subjects=["aa"])

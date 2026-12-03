@@ -50,7 +50,9 @@ top-level folder.
   The plain name is the GeoTransolver experiment; the same experiment with another model
   adds a suffix (`..._mlp.yaml`) and changes nothing but the model. `tr3` in place of a
   subject means the three subjects TR-1311, TR-1321 and TR-1322 together; those configs
-  read `CARDIAC_DATA_ROOT_TR3`.
+  read `CARDIAC_DATA_ROOT_TR3`. `holdoutNNNN` (for example `holdout1322`) means the same
+  dataset with TR-NNNN left out of training and used for validation, through
+  `reader.subjects`; the sample counts under `training` must match that selection.
 - Start each config with a comment stating input, output and model.
 - **Never edit a config that has produced reported results.** Copy it under a new name.
 - Keep the linked values consistent, and keep the comments that say so:
@@ -89,6 +91,9 @@ These are defined once in `src/cardiac_surrogate/conventions.py` and described i
   `models/`, which nothing else imports. The same holds for scikit-learn in `baselines/`.
 - Every model is scored by `scripts/evaluate.py`, on the test split, from predictions in
   the layout the recipe's inference writes. Do not add a second way of computing errors.
+  Predictions for another split go to `predicted_vtps_<split>/` (`prediction_subdir` in
+  `conventions.py`) and are scored with `--split`; report them only for runs the model
+  did not train on.
 - Fail loudly with a message that names the file and what was expected. Do not fall back
   silently when data is missing.
 - New readers and data-preparation code need tests that run on the synthetic dataset.

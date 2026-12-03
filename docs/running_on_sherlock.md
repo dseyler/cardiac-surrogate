@@ -73,6 +73,16 @@ scripts/sherlock/in_env.sh bash scripts/run_recipe.sh inference tr1311_surface_r
 This writes predicted and exact RR40 surfaces for each test run to `predicted_vtps/` and
 `exact_vtps/` in the run folder, with a per-node `difference` array in mm.
 
+As a batch job, for one or several configs:
+
+```bash
+sbatch scripts/sherlock/inference.sbatch tr1311_surface_rr80_to_rr40 tr1311_surface_rr80_to_rr40_mlp
+```
+
+With `--splits train,validation,test` before the config names it also predicts the
+training and validation runs, into `predicted_vtps_train/` and
+`predicted_vtps_validation/` (see "Leaving one subject out" in [baselines.md](baselines.md)).
+
 ## Baselines and comparison
 
 See [baselines.md](baselines.md). The classical baselines need no GPU:

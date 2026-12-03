@@ -9,9 +9,9 @@ import numpy as np
 import pyvista as pv
 
 from cardiac_surrogate.conventions import (
-    PREDICTION_SUBDIR,
     SLAB_REGION,
     displacement_name,
+    prediction_subdir,
     subject_of,
 )
 
@@ -29,13 +29,14 @@ def node_error_summary(predicted: np.ndarray, exact: np.ndarray) -> dict[str, fl
     }
 
 
-def find_predictions(run_dir: str | os.PathLike) -> dict[str, Path]:
+def find_predictions(run_dir: str | os.PathLike, split: str = "test") -> dict[str, Path]:
     """Map run ID to the predicted mesh file inside a run folder.
 
     Expects ``<run_dir>/predicted_vtps/rank0/run_XXX/frame_000_pred.vtp``, the layout
-    written by the recipe's inference script for a single target frame.
+    written by the recipe's inference script for a single target frame. Predictions for a
+    split other than ``test`` are looked for in ``predicted_vtps_<split>/rank0``.
     """
-    root = Path(run_dir) / PREDICTION_SUBDIR
+    root = Path(run_dir) / prediction_subdir(split)
     if not root.is_dir():
         raise FileNotFoundError(f"no predictions found: {root} does not exist")
     found = {}
@@ -64,7 +65,7 @@ def evaluate_run_dir(
     dataset has a ``region`` array, separately for heart tissue and for the slab. For a
     dataset with several subjects the summary is also given per subject (``by_subject``).
     """
-    predictions = find_predictions(run_dir)
+    predictions = find_predictions(run_dir, split)
     array = displacement_name(target_frame)
     per_run = {}
     for run_id, pred_path in predictions.items():

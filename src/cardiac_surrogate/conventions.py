@@ -39,6 +39,20 @@ SLAB_REGION = 2
 # where the baselines write theirs so one evaluation script reads both.
 PREDICTION_SUBDIR = "predicted_vtps/rank0"
 
+
+def prediction_subdir(split: str = "test") -> str:
+    """Folder inside a run folder holding the predictions for one split of the dataset.
+
+    The test split uses the recipe's default, ``predicted_vtps/rank0``. Predictions for
+    another split go beside it, e.g. ``predicted_vtps_train/rank0``, so that they are never
+    mistaken for test results.
+    """
+    if split == "test":
+        return PREDICTION_SUBDIR
+    if not split.isidentifier():
+        raise ValueError(f"split must be a plain name such as 'train', got '{split}'")
+    return f"predicted_vtps_{split}/rank0"
+
 # Static point arrays that are direction vectors: they turn with the heart when a dataset
 # is rotated into a common pose (see data/align.py).
 STATIC_VECTOR_FIELDS = ("fiber", "sheet", "sheet_normal")

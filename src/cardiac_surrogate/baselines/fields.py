@@ -16,10 +16,10 @@ import pyvista as pv
 
 from cardiac_surrogate.conventions import (
     PARAMETERS,
-    PREDICTION_SUBDIR,
     SPLITS,
     displacement_name,
     frames_available,
+    prediction_subdir,
     subject_of,
 )
 from cardiac_surrogate.readers.surface_vtp import find_run_files, load_global_features
@@ -103,7 +103,8 @@ def write_predictions(
 ) -> None:
     """Write predicted geometries where the evaluation script looks for them.
 
-    One file per run, ``<run_dir>/predicted_vtps/rank0/run_XXX/frame_000_pred.vtp``: the
+    One file per run, ``<run_dir>/predicted_vtps/rank0/run_XXX/frame_000_pred.vtp`` (for the
+    test split; see ``conventions.prediction_subdir`` for the others): the
     dataset mesh moved to the predicted positions, with the predicted displacement as a
     point array. This is the layout of the PhysicsNeMo recipe's inference output.
     """
@@ -116,7 +117,7 @@ def write_predictions(
             source.faces.copy(),
         )
         mesh.point_data["displacement"] = displacement.astype(np.float32)
-        out_dir = Path(run_dir) / PREDICTION_SUBDIR / run_id
+        out_dir = Path(run_dir) / prediction_subdir(split) / run_id
         out_dir.mkdir(parents=True, exist_ok=True)
         mesh.save(out_dir / "frame_000_pred.vtp")
 

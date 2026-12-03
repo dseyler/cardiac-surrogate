@@ -61,6 +61,73 @@ python scripts/evaluate.py --data-root $CARDIAC_DATA_ROOT_TR3 --target-frame 48 
     $CARDIAC_RUNS_DIR/tr3_surface_rr80_to_rr40*
 ```
 
+## Leaving one subject out
+
+The experiments above test parameter sets a model has not seen, on hearts it was trained
+on. The `holdout` configs test a heart it has not seen: each subject is left out in turn
+and the four networks are trained on the other two.
+
+| Config prefix | Trained on | Held out | Training runs |
+|---|---|---|---|
+| `holdout1311_surface_rr80_to_rr40` | TR-1321, TR-1322 | TR-1311 | 187 |
+| `holdout1321_surface_rr80_to_rr40` | TR-1311, TR-1322 | TR-1321 | 181 |
+| `holdout1322_surface_rr80_to_rr40` | TR-1311, TR-1321 | TR-1322 | 184 |
+
+Each prefix has the four network configs (no suffix, `_selfattn`, `_mlp`, `_mlp_local`).
+They read the three-subject dataset and differ from the `tr3` configs only in
+`reader.subjects`, the sample counts and the number of epochs (1000).
+
+- **Training** reads the training runs of the two training subjects. The normalisation
+  statistics come from these runs only.
+- **Validation** reads the 9 validation runs of the held-out subject, so the validation
+  error logged during training is the error on an unseen heart. Nothing is tuned on it
+  and the last checkpoint is the one evaluated.
+- **Inference** predicts the test runs of all three subjects: the same 14 parameter sets
+  in each. In the by-subject table of `evaluate.py`, the held-out subject's column is the
+  unseen-heart error and the other two columns are the usual held-out-parameter error.
+
+```bash
+scripts/run_recipe.sh train     holdout1322_surface_rr80_to_rr40
+scripts/run_recipe.sh inference holdout1322_surface_rr80_to_rr40
+python scripts/evaluate.py --data-root $CARDIAC_DATA_ROOT_TR3 --target-frame 48 \
+    $CARDIAC_RUNS_DIR/holdout1322_surface_rr80_to_rr40* $CARDIAC_RUNS_DIR/tr3_surface_rr80_to_rr40*
+```
+
+A model trained this way has seen none of the held-out subject's runs, so all of them
+can be scored, not only its test runs. Its training-split runs use parameter sets the
+model met on the other two hearts; its validation and test runs use parameter sets it
+never met. Predicting the other splits takes two overrides per split (the Sherlock job
+script does it with `--splits train,validation,test`):
+
+```bash
+scripts/run_recipe.sh inference holdout1322_surface_rr80_to_rr40 \
+    'inference.raw_data_dir_test=${training.raw_data_dir}' \
+    inference.output_dir_pred=./predicted_vtps_train inference.output_dir_exact=./exact_vtps_train
+python scripts/evaluate.py --data-root $CARDIAC_DATA_ROOT_TR3 --target-frame 48 --split train \
+    $CARDIAC_RUNS_DIR/holdout1322_surface_rr80_to_rr40*
+```
+
+`evaluate.py --split train` reads `predicted_vtps_train/` and writes `metrics_train.json`,
+so these numbers stay apart from the test results. In that table only the held-out
+subject's column is a test of the model; the other two columns are its training error.
+
+Reading the comparison:
+
+- The same test runs scored by a `tr3` model show what having seen the heart is worth.
+- For the held-out subject, the gap between its training-split runs (new heart, known
+  parameters) and its validation and test runs (new heart, new parameters) shows how
+  much of the error comes from the parameters and how much from the shape.
+- No motion is the only classical baseline that needs no data from the held-out
+  subject; mean displacement and PCA + Gaussian process are fitted on that subject's own
+  training runs, so they count as having seen the heart.
+- Three held-out subjects are three data points. The runs within a subject are not
+  independent evidence about new hearts.
+
+The heart is placed in the common pose from its RR80 shape alone, which can be done for
+any new heart, so the alignment gives the model nothing about the held-out motion.
+
+> These configs have not been trained yet.
+
 ## Classical baselines
 
 ```bash

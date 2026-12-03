@@ -36,6 +36,11 @@ Three subjects in one model:
 | Output | Node positions at RR40 |
 | Data | 345 simulations: 276 train, 27 validation, 42 test (the same held-out parameter sets in every subject) |
 
+Leaving one subject out, to test a heart the model has not seen: the same dataset and
+four models, trained on two subjects with the third used for validation
+(`conf/holdout1311_*`, `conf/holdout1321_*`, `conf/holdout1322_*`; see
+[docs/baselines.md](docs/baselines.md#leaving-one-subject-out)).
+
 See [docs/dataset.md](docs/dataset.md) for the dataset.
 
 ## Layout

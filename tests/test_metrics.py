@@ -69,3 +69,16 @@ def test_missing_predictions(compact_dataset, tmp_path):
     (folder / "run_005").rename(folder / "run_999")
     with pytest.raises(FileNotFoundError, match="no matching dataset file"):
         evaluate_run_dir(tmp_path / "run", compact_dataset, target_frame=8)
+
+
+def test_other_splits_are_kept_apart_from_test(compact_dataset, tmp_path):
+    train = load_split(compact_dataset, "train", target_frame=8)
+    write_predictions(tmp_path / "run", compact_dataset, "train", train.run_ids, train.displacements)
+    assert (tmp_path / "run" / "predicted_vtps_train" / "rank0" / "run_000").is_dir()
+    with pytest.raises(FileNotFoundError, match="no predictions"):
+        evaluate_run_dir(tmp_path / "run", compact_dataset, target_frame=8)
+    result = evaluate_run_dir(tmp_path / "run", compact_dataset, target_frame=8, split="train")
+    assert result["split"] == "train" and result["n_runs"] == len(train.run_ids)
+    assert result["summary"]["all"]["max_error"] < 1e-5
+    with pytest.raises(ValueError, match="plain name"):
+        find_predictions(tmp_path / "run", split="../test")

@@ -162,7 +162,10 @@ degrees.
 ## How the reader uses it
 
 The reader needs no change for several subjects: it takes the file name as the run ID
-and accepts a different node count in every file.
+and accepts a different node count in every file. Its optional `subjects` setting
+restricts the training and validation splits to some of the subjects, for example
+`{train: [tr1311, tr1321], validation: [tr1322]}` to leave TR-1322 out of training;
+the sample counts in the config must then equal the number of files selected.
 
 `cardiac_surrogate.readers.surface_vtp.Reader(frames=[0, 48])` returns, for each run,
 positions at the listed frames. The first frame is the network input and the rest are the

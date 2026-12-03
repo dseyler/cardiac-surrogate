@@ -8,3 +8,9 @@ frames: ???
 # Time-independent point arrays to hand to the datapipe. List here every array named
 # under datapipe.static_features.
 static_fields: []
+
+# Several subjects in one dataset: which subjects each split reads, e.g.
+#   subjects: {train: [tr1311, tr1321], validation: [tr1322]}
+# Only train and validation can be listed (inference predicts every file in the test
+# folder), and the sample counts under training must then match exactly. null: all files.
+subjects: null
