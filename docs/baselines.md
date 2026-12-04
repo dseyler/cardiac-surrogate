@@ -128,6 +128,19 @@ any new heart, so the alignment gives the model nothing about the held-out motio
 
 > These configs have not been trained yet.
 
+### Training with random poses
+
+The networks learn the motion at absolute positions, so a heart that is slightly rotated
+or shifted is predicted worse. `holdout1322_surface_rr80_to_rr40_poseaug` trains
+GeoTransolver with a random rigid pose in every step
+(`cardiac_surrogate.models.geotransolver_pose_augmented.GeoTransolverPoseAugmentedOneShot`):
+the input heart is rotated by up to `max_rotation_deg` (15 degrees) about a random axis
+through the dataset origin and shifted by up to `max_shift` (5 mm) along each axis, the
+network predicts in that pose, and the prediction is moved back before the loss. Rigid
+motion does not change the mechanics, so the moved simulation is the exact answer and no
+new simulations are needed. Validation and inference use the model without augmentation.
+Everything else equals `holdout1322_surface_rr80_to_rr40`.
+
 ## Classical baselines
 
 ```bash

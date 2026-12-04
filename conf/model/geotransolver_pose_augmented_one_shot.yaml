@@ -1,0 +1,24 @@
+# GeoTransolver trained with random rigid poses
+# (cardiac_surrogate.models.geotransolver_pose_augmented). Same values as the recipe's
+# geotransolver_one_shot.yaml plus the two pose settings. Experiments must set
+# functional_dim, out_dim and global_dim.
+
+_target_: cardiac_surrogate.models.geotransolver_pose_augmented.GeoTransolverPoseAugmentedOneShot
+_convert_: all
+
+functional_dim: ???     # 3 coords (static features are not supported)
+out_dim: ???            # (num_time_steps - 1) * 3
+geometry_dim: 3
+global_dim: null        # number of global features
+slice_num: 128
+n_layers: 6
+use_te: false
+time_input: false
+include_local_features: true
+
+### Pose augmentation (training mode only) ###
+max_rotation_deg: 15.0  # rotation about a random axis through the dataset origin, 0 to this angle
+max_shift: 5.0          # shift along each axis, uniform in [-max_shift, max_shift], in mm
+
+### Rollout parameters ###
+num_time_steps: ${training.num_time_steps}

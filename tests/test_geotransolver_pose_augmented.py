@@ -1,0 +1,127 @@
+"""Needs PyTorch, PhysicsNeMo and the crash recipe; skipped elsewhere (e.g. on a laptop)."""
+
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+torch = pytest.importorskip("torch")
+pytest.importorskip("physicsnemo")
+
+_repo = Path(__file__).resolve().parents[1]
+_recipe = Path(
+    os.environ.get(
+        "PHYSICSNEMO_CRASH_RECIPE",
+        _repo / "external/physicsnemo/examples/structural_mechanics/crash",
+    )
+)
+if not (_recipe / "rollout.py").is_file():
+    pytest.skip(f"crash recipe not found at {_recipe}", allow_module_level=True)
+sys.path.insert(0, str(_recipe))
+
+from datapipe import SimSample
+from rollout import GeoTransolverOneShot
+
+from cardiac_surrogate.models.geotransolver_pose_augmented import (
+    GeoTransolverPoseAugmentedOneShot,
+    random_rotation,
+)
+
+N_NODES, N_GLOBAL = 400, 5
+SMALL = {"functional_dim": 3, "global_dim": N_GLOBAL, "out_dim": 3, "geometry_dim": 3,
+         "slice_num": 8, "n_layers": 2, "use_te": False, "time_input": False,
+         "include_local_features": True, "num_time_steps": 2}
+# Different scales per axis, as in the real data, so a rotation of normalised
+# coordinates would not be a rotation of the heart.
+STATS = {"node": {"pos_mean": torch.tensor([-1.0, 2.0, 0.5]),
+                  "pos_std": torch.tensor([21.0, 17.0, 24.0])}}
+
+
+def make_sample(seed=0):
+    g = torch.Generator().manual_seed(seed)
+    return SimSample(
+        node_features={"coords": torch.randn(N_NODES, 3, generator=g)},
+        node_target=torch.randn(N_NODES, 1, 3, generator=g),
+        global_features={f"p{i}": torch.rand((), generator=g) for i in range(N_GLOBAL)},
+    )
+
+
+def make_model(**overrides):
+    torch.manual_seed(0)
+    return GeoTransolverPoseAugmentedOneShot(**{**SMALL, **overrides})
+
+
+def zero_output(model):
+    """Make the network predict zero displacement, so the prediction is the input pose."""
+    last = [m for m in model.modules() if isinstance(m, torch.nn.Linear)][-1]
+    torch.nn.init.zeros_(last.weight)
+    torch.nn.init.zeros_(last.bias)
+
+
+def test_random_rotation_is_a_rotation_within_the_limit():
+    g = torch.Generator().manual_seed(0)
+    for _ in range(20):
+        r = random_rotation(15.0, generator=g)
+        assert torch.allclose(r @ r.T, torch.eye(3), atol=1e-5)
+        assert torch.det(r) == pytest.approx(1.0, abs=1e-5)
+        angle = torch.rad2deg(torch.acos(((torch.trace(r) - 1) / 2).clamp(-1, 1)))
+        assert angle <= 15.0 + 1e-3
+    assert torch.allclose(random_rotation(0.0), torch.eye(3))
+
+
+def test_evaluation_mode_is_the_recipe_model():
+    sample = make_sample()
+    model = make_model().eval()
+    torch.manual_seed(0)
+    reference = GeoTransolverOneShot(**SMALL).eval()
+    reference.load_state_dict(model.state_dict())
+    with torch.no_grad():
+        assert torch.allclose(model(sample=sample, data_stats=STATS),
+                              reference(sample=sample, data_stats=STATS))
+
+
+def test_no_augmentation_when_both_limits_are_zero():
+    sample = make_sample()
+    model = make_model(max_rotation_deg=0.0, max_shift=0.0)
+    with torch.no_grad():
+        trained = model.train()(sample=sample, data_stats=STATS)
+        evaluated = model.eval()(sample=sample, data_stats=STATS)
+    assert torch.allclose(trained, evaluated, atol=1e-6)
+
+
+def test_prediction_is_returned_in_the_original_pose():
+    """With zero predicted displacement the output must be the input, whatever the pose."""
+    sample = make_sample()
+    model = make_model(max_rotation_deg=45.0, max_shift=20.0).train()
+    zero_output(model)
+    with torch.no_grad():
+        pred = model(sample=sample, data_stats=STATS)
+    assert pred.shape == sample.node_target.shape
+    assert torch.allclose(pred[:, 0], sample.node_features["coords"], atol=1e-4)
+
+
+def test_training_mode_changes_the_pose_and_keeps_the_sample():
+    sample = make_sample()
+    coords = sample.node_features["coords"].clone()
+    model = make_model().train()
+    with torch.no_grad():
+        first = model(sample=sample, data_stats=STATS)
+        second = model(sample=sample, data_stats=STATS)
+    assert not torch.allclose(first, second)                    # a new pose each call
+    assert torch.equal(sample.node_features["coords"], coords)  # the sample is untouched
+
+
+def test_gradients_flow():
+    sample = make_sample()
+    model = make_model().train()
+    loss = torch.nn.functional.mse_loss(model(sample=sample, data_stats=STATS), sample.node_target)
+    loss.backward()
+    assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in model.parameters())
+
+
+def test_statistics_are_required_and_limits_checked():
+    with pytest.raises(ValueError, match="pos_mean"):
+        make_model().train()(sample=make_sample(), data_stats={})
+    with pytest.raises(ValueError, match="must not be negative"):
+        make_model(max_shift=-1.0)
