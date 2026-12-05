@@ -25,7 +25,11 @@ from rollout import GeoTransolverOneShot
 
 from cardiac_surrogate.models.geotransolver_pose_augmented import (
     GeoTransolverPoseAugmentedOneShot,
+    GeoTransolverSelfAttentionPoseAugmentedOneShot,
     random_rotation,
+)
+from cardiac_surrogate.models.geotransolver_self_attention import (
+    GeoTransolverSelfAttentionOneShot,
 )
 
 N_NODES, N_GLOBAL = 400, 5
@@ -125,3 +129,46 @@ def test_statistics_are_required_and_limits_checked():
         make_model().train()(sample=make_sample(), data_stats={})
     with pytest.raises(ValueError, match="must not be negative"):
         make_model(max_shift=-1.0)
+
+
+# ---- the same augmentation on the model without cross-attention ----
+
+SMALL_SELF = {**SMALL, "functional_dim": 3 + N_GLOBAL, "global_dim": None}
+
+
+def make_self_attention_model(**overrides):
+    torch.manual_seed(0)
+    return GeoTransolverSelfAttentionPoseAugmentedOneShot(**{**SMALL_SELF, **overrides})
+
+
+def test_self_attention_evaluation_mode_is_the_unaugmented_model():
+    sample = make_sample()
+    model = make_self_attention_model().eval()
+    torch.manual_seed(0)
+    reference = GeoTransolverSelfAttentionOneShot(**SMALL_SELF).eval()
+    reference.load_state_dict(model.state_dict())
+    with torch.no_grad():
+        assert torch.allclose(model(sample=sample, data_stats=STATS),
+                              reference(sample=sample, data_stats=STATS))
+
+
+def test_self_attention_prediction_is_returned_in_the_original_pose():
+    sample = make_sample()
+    model = make_self_attention_model(max_rotation_deg=45.0, max_shift=20.0).train()
+    zero_output(model)
+    with torch.no_grad():
+        first = model(sample=sample, data_stats=STATS)
+    assert first.shape == sample.node_target.shape
+    assert torch.allclose(first[:, 0], sample.node_features["coords"], atol=1e-4)
+
+
+def test_self_attention_training_mode_changes_the_pose_and_trains():
+    sample = make_sample()
+    model = make_self_attention_model().train()
+    with torch.no_grad():
+        assert not torch.allclose(model(sample=sample, data_stats=STATS),
+                                  model(sample=sample, data_stats=STATS))
+    loss = torch.nn.functional.mse_loss(model(sample=sample, data_stats=STATS), sample.node_target)
+    loss.backward()
+    assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in model.parameters())
+

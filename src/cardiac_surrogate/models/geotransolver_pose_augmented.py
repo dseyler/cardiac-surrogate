@@ -1,6 +1,8 @@
 """GeoTransolver trained with random rigid poses, for the PhysicsNeMo crash recipe.
 
-The recipe's ``GeoTransolverOneShot`` with one addition, active in training mode only: at
+Two models: ``GeoTransolverPoseAugmentedOneShot`` is the recipe's ``GeoTransolverOneShot``
+and ``GeoTransolverSelfAttentionPoseAugmentedOneShot`` is this package's
+``GeoTransolverSelfAttentionOneShot`` (no cross-attention), each with one addition, active in training mode only: at
 every step the input geometry is put in a random pose (a rotation about the origin of the
 dataset plus a shift), the network predicts in that pose, and the prediction is moved back
 to the original pose before it is returned. The recipe then compares it with the
@@ -8,7 +10,7 @@ unchanged target as usual.
 
 Rigid motion does not change the mechanics, so the prediction for a moved heart must be
 the moved prediction; training this way asks the network for exactly that, with no new
-simulations. In evaluation mode the model is the recipe's model, unchanged.
+simulations. In evaluation mode each model is its base model, unchanged.
 
 The pose is applied in physical coordinates (the normalisation statistics the recipe
 passes in are used to leave and re-enter normalised coordinates), because the recipe
@@ -30,6 +32,10 @@ import torch
 from datapipe import SimSample
 from rollout import GeoTransolverOneShot
 
+from cardiac_surrogate.models.geotransolver_self_attention import (
+    GeoTransolverSelfAttentionOneShot,
+)
+
 
 def random_rotation(max_degrees: float, device=None, generator=None) -> torch.Tensor:
     """Rotation matrix ``[3, 3]``: axis uniform on the sphere, angle uniform in ``[0, max]``."""
@@ -42,10 +48,10 @@ def random_rotation(max_degrees: float, device=None, generator=None) -> torch.Te
     return rotation.to(device)
 
 
-class GeoTransolverPoseAugmentedOneShot(GeoTransolverOneShot):
-    """GeoTransolver, one-shot, trained on randomly rotated and shifted geometries.
+class _RandomPoseTraining:
+    """Mixin for a one-shot model: random rigid pose in training mode, undone on the output.
 
-    Parameters are those of the recipe's ``GeoTransolverOneShot`` plus:
+    List it before the model class. Adds two parameters to those of the model:
 
     - ``max_rotation_deg``: largest rotation angle, in degrees. The axis is random.
     - ``max_shift``: largest shift along each axis, in the dataset's length unit (mm).
@@ -100,3 +106,17 @@ class GeoTransolverPoseAugmentedOneShot(GeoTransolverOneShot):
         # Back to the original pose: x = R^T (x' - t).
         mean, std = mean.unsqueeze(1), std.unsqueeze(1)
         return (((pred * std + mean) - shift) @ rotation - mean) / std
+
+
+class GeoTransolverPoseAugmentedOneShot(_RandomPoseTraining, GeoTransolverOneShot):
+    """The recipe's GeoTransolver, one-shot, trained on randomly rotated and shifted hearts."""
+
+
+class GeoTransolverSelfAttentionPoseAugmentedOneShot(
+    _RandomPoseTraining, GeoTransolverSelfAttentionOneShot
+):
+    """GeoTransolver without cross-attention, trained on randomly rotated and shifted hearts.
+
+    The parameters appended to each node's input are not touched by the pose.
+    """
+

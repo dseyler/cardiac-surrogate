@@ -141,6 +141,10 @@ motion does not change the mechanics, so the moved simulation is the exact answe
 new simulations are needed. Validation and inference use the model without augmentation.
 Everything else equals `holdout1322_surface_rr80_to_rr40`.
 
+`holdout1322_surface_rr80_to_rr40_selfattn_poseaug` does the same for GeoTransolver without
+cross-attention (`GeoTransolverSelfAttentionPoseAugmentedOneShot` in the same module);
+everything else equals `holdout1322_surface_rr80_to_rr40_selfattn`.
+
 ## Classical baselines
 
 ```bash
