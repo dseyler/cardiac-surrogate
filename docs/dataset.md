@@ -171,3 +171,9 @@ the sample counts in the config must then equal the number of files selected.
 positions at the listed frames. The first frame is the network input and the rest are the
 targets. The recipe's datapipe then normalizes positions with training-set statistics;
 the parameters are used as given.
+
+A file may also be a point cloud without triangles, as `scripts/resample_dataset.py`
+writes: a copy of a split with new points drawn on each surface, holding the reference
+positions, every `displacement_tKKK` array and `region` (the label of the dominant corner
+of the point's triangle), and nothing else. See
+[baselines.md](baselines.md#other-points-on-the-same-surface).

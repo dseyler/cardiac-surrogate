@@ -145,6 +145,40 @@ Everything else equals `holdout1322_surface_rr80_to_rr40`.
 cross-attention (`GeoTransolverSelfAttentionPoseAugmentedOneShot` in the same module);
 everything else equals `holdout1322_surface_rr80_to_rr40_selfattn`.
 
+### Other points on the same surface
+
+Every run of a subject has the same surface nodes, so a trained network has only ever
+seen one set of points per heart. `scripts/resample_dataset.py` writes a copy of a split
+with new points drawn on the triangles of each surface. A new point is a weighted sum of
+the three corners of one triangle, so it lies on the surface, and its displacement is the
+same weighted sum of the corner displacements: for these linear triangles that is the
+simulation's own value at that point, not an approximation. `--method poisson` (default)
+keeps a minimum distance between points, which gives roughly even spacing;
+`--method area_random` draws independent points, with gaps and clumps; `--density` sets
+the number of points as a multiple of the node count.
+
+To test a trained model on other points, write resampled copies of the test split into
+one root, predict them and score them like any other split:
+
+```bash
+python scripts/resample_dataset.py --source $CARDIAC_DATA_ROOT_TR3 --output $R \
+    --split test --out-split poisson1x_s0
+bash scripts/run_recipe.sh inference <config> inference.raw_data_dir_test=$R/poisson1x_s0 \
+    inference.output_dir_pred=./predicted_vtps_poisson1x_s0 \
+    inference.output_dir_exact=./exact_vtps_poisson1x_s0
+python scripts/evaluate.py --data-root $R --target-frame 48 --split poisson1x_s0 <run dirs>
+```
+
+To train on other points, `holdout1322_surface_rr80_to_rr40_resample` and
+`holdout1322_surface_rr80_to_rr40_poseaug_resample` read their training runs from
+`$CARDIAC_DATA_ROOT_TR3_RESAMPLED/train`, written with
+`--split train` (Poisson, same number of points as nodes, a different cloud for every
+run). Validation and inference read the original nodes, so their numbers compare
+directly with the configs they were copied from. The clouds are fixed for the whole
+training: the recipe loads every sample once, so they cannot be redrawn in each step.
+
+> The `_resample` configs have not been trained yet.
+
 ## Classical baselines
 
 ```bash

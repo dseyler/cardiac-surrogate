@@ -39,7 +39,7 @@ Three subjects in one model:
 Leaving one subject out, to test a heart the model has not seen: the same dataset and
 four models, trained on two subjects with the third used for validation; two more configs
 (`_poseaug`) train GeoTransolver, with and without cross-attention, with random rotations
-and shifts
+and shifts, and two (`_resample`) train on points redrawn on each surface
 (`conf/holdout1311_*`, `conf/holdout1321_*`, `conf/holdout1322_*`; see
 [docs/baselines.md](docs/baselines.md#leaving-one-subject-out)).
 
