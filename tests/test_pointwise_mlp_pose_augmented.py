@@ -68,9 +68,10 @@ def test_prediction_is_returned_in_the_original_pose(augmented, base):
     """With zero predicted displacement the output must be the input, whatever the pose."""
     sample = make_sample()
     model = make(augmented, max_rotation_deg=180.0, max_shift=20.0).train()
-    last = [m for m in model.modules() if isinstance(m, torch.nn.Linear)][-1]
-    torch.nn.init.zeros_(last.weight)
-    torch.nn.init.zeros_(last.bias)
+    # The output layer of the MLP itself (the ball-query modules come after it in
+    # ``modules()``, so "the last Linear" would be the wrong one).
+    for parameter in model.final_layer.parameters():
+        torch.nn.init.zeros_(parameter)
     with torch.no_grad():
         pred = model(sample=sample, data_stats=STATS)
     assert pred.shape == sample.node_target.shape
