@@ -1,0 +1,29 @@
+# Per-node MLP with ball-query features trained with random rigid poses
+# (cardiac_surrogate.models.pointwise_mlp_pose_augmented). Same values as
+# pointwise_mlp_local_one_shot.yaml plus the two pose settings. Experiments must set
+# in_features and out_features.
+
+_target_: cardiac_surrogate.models.pointwise_mlp_pose_augmented.PointwiseMLPLocalPoseAugmentedOneShot
+_convert_: all
+
+in_features: ???        # 3 coords + width of static_features + number of global features
+                        # (the local features are added internally)
+out_features: ???       # (num_time_steps - 1) * 3
+layer_size: 256
+num_layers: 6
+activation_fn: silu
+skip_connections: true
+
+# Ball-query features: GeoTransolver's defaults, which the recipe's
+# geotransolver_one_shot.yaml uses. Radii are in normalised coordinates.
+radii: [0.05, 0.25]
+neighbors_in_radius: [8, 32]
+n_hidden_local: 32
+
+### Pose augmentation (training mode only) ###
+max_rotation_deg: 15.0  # rotation about a random axis through the dataset origin, 0 to this angle;
+                        # 180 or more: any orientation, all equally likely
+max_shift: 5.0          # shift along each axis, uniform in [-max_shift, max_shift], in mm
+
+### Rollout parameters ###
+num_time_steps: ${training.num_time_steps}

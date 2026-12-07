@@ -53,8 +53,9 @@ top-level folder.
   read `CARDIAC_DATA_ROOT_TR3`. `holdoutNNNN` (for example `holdout1322`) means the same
   dataset with TR-NNNN left out of training and used for validation, through
   `reader.subjects`; the sample counts under `training` must match that selection.
-  Two suffixes change the training only, not the test: `_poseaug` trains with a random
-  rigid pose in every step (a model class), and `_resample` trains on runs whose points
+  Three suffixes change the training only, not the test: `_poseaug` trains with a random
+  rigid pose in every step (a model class; rotation up to 15 degrees), `_fullrot` does
+  the same with any orientation, and `_resample` trains on runs whose points
   were redrawn on the surface (`CARDIAC_DATA_ROOT_TR3_RESAMPLED`, written by
   `scripts/resample_dataset.py`). Validation and inference read the original nodes.
 - Start each config with a comment stating input, output and model.

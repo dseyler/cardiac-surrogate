@@ -145,6 +145,15 @@ Everything else equals `holdout1322_surface_rr80_to_rr40`.
 cross-attention (`GeoTransolverSelfAttentionPoseAugmentedOneShot` in the same module);
 everything else equals `holdout1322_surface_rr80_to_rr40_selfattn`.
 
+The `_fullrot` configs (one for each of the four networks) use any orientation instead
+of a rotation of up to 15 degrees: `max_rotation_deg: 180` draws the rotation evenly from
+all rotations, and the shift stays at 5 mm. The two per-node MLPs get the same
+augmentation from `cardiac_surrogate.models.pointwise_mlp_pose_augmented`. The plain MLP
+sees one node at a time and cannot tell which way a heart is turned, so its `_fullrot`
+run is a control with no exact answer, not a candidate model.
+
+> The `_fullrot` configs have not been trained yet.
+
 ### Other points on the same surface
 
 Every run of a subject has the same surface nodes, so a trained network has only ever
@@ -169,13 +178,17 @@ bash scripts/run_recipe.sh inference <config> inference.raw_data_dir_test=$R/poi
 python scripts/evaluate.py --data-root $R --target-frame 48 --split poisson1x_s0 <run dirs>
 ```
 
-To train on other points, `holdout1322_surface_rr80_to_rr40_resample` and
-`holdout1322_surface_rr80_to_rr40_poseaug_resample` read their training runs from
+To train on other points, the `_resample` configs (one for each of the four networks,
+for example `holdout1322_surface_rr80_to_rr40_resample`) read their training runs from
 `$CARDIAC_DATA_ROOT_TR3_RESAMPLED/train`, written with
 `--split train` (Poisson, same number of points as nodes, a different cloud for every
 run). Validation and inference read the original nodes, so their numbers compare
 directly with the configs they were copied from. The clouds are fixed for the whole
 training: the recipe loads every sample once, so they cannot be redrawn in each step.
+
+The `_fullrot_resample` configs combine both: resampled training runs, each put in a
+random orientation in every step. `holdout1322_surface_rr80_to_rr40_poseaug_resample`
+is the same with rotations of up to 15 degrees.
 
 > The `_resample` configs have not been trained yet.
 

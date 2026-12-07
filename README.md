@@ -37,9 +37,11 @@ Three subjects in one model:
 | Data | 345 simulations: 276 train, 27 validation, 42 test (the same held-out parameter sets in every subject) |
 
 Leaving one subject out, to test a heart the model has not seen: the same dataset and
-four models, trained on two subjects with the third used for validation; two more configs
-(`_poseaug`) train GeoTransolver, with and without cross-attention, with random rotations
-and shifts, and two (`_resample`) train on points redrawn on each surface
+four models, trained on two subjects with the third used for validation; for TR-1322
+held out, more configs change the training only: random rotations and shifts
+(`_poseaug`: up to 15 degrees, GeoTransolver with and without cross-attention;
+`_fullrot`: any orientation, all four models), points redrawn on each surface
+(`_resample`), and both (`_fullrot_resample`)
 (`conf/holdout1311_*`, `conf/holdout1321_*`, `conf/holdout1322_*`; see
 [docs/baselines.md](docs/baselines.md#leaving-one-subject-out)).
 

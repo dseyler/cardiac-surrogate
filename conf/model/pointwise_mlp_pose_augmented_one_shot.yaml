@@ -1,0 +1,22 @@
+# Per-node MLP trained with random rigid poses
+# (cardiac_surrogate.models.pointwise_mlp_pose_augmented). Same values as
+# pointwise_mlp_one_shot.yaml plus the two pose settings. Experiments must set
+# in_features and out_features.
+
+_target_: cardiac_surrogate.models.pointwise_mlp_pose_augmented.PointwiseMLPPoseAugmentedOneShot
+_convert_: all
+
+in_features: ???        # 3 coords + width of static_features + number of global_features
+out_features: ???       # (num_time_steps - 1) * 3
+layer_size: 256
+num_layers: 6
+activation_fn: silu
+skip_connections: true
+
+### Pose augmentation (training mode only) ###
+max_rotation_deg: 15.0  # rotation about a random axis through the dataset origin, 0 to this angle;
+                        # 180 or more: any orientation, all equally likely
+max_shift: 5.0          # shift along each axis, uniform in [-max_shift, max_shift], in mm
+
+### Rollout parameters ###
+num_time_steps: ${training.num_time_steps}

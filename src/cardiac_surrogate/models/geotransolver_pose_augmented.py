@@ -38,7 +38,23 @@ from cardiac_surrogate.models.geotransolver_self_attention import (
 
 
 def random_rotation(max_degrees: float, device=None, generator=None) -> torch.Tensor:
-    """Rotation matrix ``[3, 3]``: axis uniform on the sphere, angle uniform in ``[0, max]``."""
+    """Rotation matrix ``[3, 3]``.
+
+    Below 180 degrees: axis uniform on the sphere, angle uniform in ``[0, max_degrees]``,
+    so small rotations are as likely as large ones. At 180 degrees or more: any
+    orientation, all equally likely (a uniform draw from the rotation group, made from a
+    random unit quaternion). The two are different distributions: an angle drawn evenly
+    up to 180 degrees would still favour orientations near the original one.
+    """
+    if max_degrees >= 180.0:
+        w, x, y, z = torch.nn.functional.normalize(
+            torch.randn(4, generator=generator), dim=0).tolist()
+        rotation = torch.tensor([
+            [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+            [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+            [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+        ])
+        return rotation.to(device)
     axis = torch.randn(3, generator=generator)
     axis = axis / axis.norm().clamp_min(1e-12)
     angle = math.radians(max_degrees) * float(torch.rand((), generator=generator))
@@ -54,6 +70,7 @@ class _RandomPoseTraining:
     List it before the model class. Adds two parameters to those of the model:
 
     - ``max_rotation_deg``: largest rotation angle, in degrees. The axis is random.
+      180 or more means any orientation, all equally likely (see ``random_rotation``).
     - ``max_shift``: largest shift along each axis, in the dataset's length unit (mm).
 
     Only positions are supported: no static node features (a vector feature would have to

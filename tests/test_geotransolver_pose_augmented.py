@@ -74,6 +74,22 @@ def test_random_rotation_is_a_rotation_within_the_limit():
     assert torch.allclose(random_rotation(0.0), torch.eye(3))
 
 
+def test_180_degrees_means_any_orientation_equally_likely():
+    g = torch.Generator().manual_seed(0)
+    rotations = torch.stack([random_rotation(180.0, generator=g) for _ in range(4000)])
+    eye = torch.eye(3).expand_as(rotations)
+    assert torch.allclose(rotations @ rotations.transpose(1, 2), eye, atol=1e-5)
+    assert torch.allclose(torch.det(rotations), torch.ones(4000), atol=1e-5)
+    # Uniform orientations: the image of any fixed vector is uniform on the sphere (mean
+    # zero), and the rotation angle has mean 90 + 360 / pi^2 = 126.5 degrees. An angle
+    # drawn evenly from 0 to 180 would have mean 90.
+    assert rotations[:, :, 0].mean(dim=0).abs().max() < 0.05
+    trace = rotations.diagonal(dim1=1, dim2=2).sum(dim=1)
+    angle = torch.rad2deg(torch.acos(((trace - 1) / 2).clamp(-1, 1)))
+    assert angle.mean() == pytest.approx(126.5, abs=2.0)
+    assert angle.max() > 175.0
+
+
 def test_evaluation_mode_is_the_recipe_model():
     sample = make_sample()
     model = make_model().eval()
