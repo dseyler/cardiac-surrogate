@@ -1,0 +1,75 @@
+# Experiment: fine-tuning on a new heart without forgetting the old ones (replay).
+#             As holdout1322_surface_rr80_to_rr40_finetune1322_n10, but each epoch also
+#             holds 10 training runs of TR-1311 and 10 of TR-1321, the subjects the
+#             starting weights were trained on.
+#
+# Before the first training job, copy the starting weights:
+#   scripts/start_from_checkpoint.sh holdout1322_surface_rr80_to_rr40 <this experiment>
+# Differs from that config in: training runs only. The number of epochs is the same, so
+# TR-1322 gets the same 6,000 training steps and the replayed runs add 12,000.
+#
+# Data  : the three-subject dataset. Training reads train_first_n10/, a folder of
+#         links to the first 10 files by name of each subject in train/ (see
+#         docs/baselines.md). Validation reads TR-1322's validation runs (for monitoring
+#         only); inference predicts the test runs of all three subjects.
+# Input : RR80 surface mesh (saved frame 000) + 5 model parameters.
+# Output: node positions at RR40 (saved frame 048).
+# Model : GeoTransolver, one-shot.
+#
+# Required environment variables: CARDIAC_DATA_ROOT_TR3, CARDIAC_RUNS_DIR.
+
+hydra:
+  job:
+    chdir: True
+  run:
+    dir: ${oc.env:CARDIAC_RUNS_DIR}/${experiment_name}
+
+experiment_name: holdout1322_surface_rr80_to_rr40_finetune1322_replay_n10
+
+defaults:
+  - reader: cardiac_surface_vtp
+  - datapipe: point_cloud
+  - model: geotransolver_one_shot
+  - training: default
+  - inference: default
+  - _self_
+
+reader:
+  frames: [0, 48]          # RR80 (input), RR40 (target)
+  subjects:
+    validation: [tr1322]   # train is not listed: it reads the first files of its folder
+
+training:
+  raw_data_dir: ${oc.env:CARDIAC_DATA_ROOT_TR3}/train_first_n10
+  raw_data_dir_validation: ${oc.env:CARDIAC_DATA_ROOT_TR3}/validation
+  global_features_filepath: ${oc.env:CARDIAC_DATA_ROOT_TR3}/global_features.json
+  num_time_steps: 2        # must equal len(reader.frames)
+  num_training_samples: 30     # every file of train_first_n10/: 10 per subject
+  num_validation_samples: 9    # must match reader.subjects.validation
+  start_lr: 0.00001        # a tenth of the usual 0.0001
+  optimizer: muon
+  epochs: 600             # 30 runs x 600 epochs = 18000 training steps, 6000 of them on TR-1322
+  validation_freq: 30
+  save_checkpoint_freq: 50
+
+inference:
+  raw_data_dir_test: ${oc.env:CARDIAC_DATA_ROOT_TR3}/test
+
+datapipe:
+  # Keep the normalisation of the run the weights come from.
+  _target_: cardiac_surrogate.datapipes.frozen_stats.FrozenStatsPointCloudDataset
+  frozen_stats_dir: ${oc.env:CARDIAC_RUNS_DIR}/holdout1322_surface_rr80_to_rr40/stats
+  static_features: []      # coordinates only: the model must tell the hearts apart by shape
+  dynamic_targets: []      # positions only
+  global_features:         # scaled to [0, 1] in global_features.json
+    - tau_max
+    - param_a
+    - param_a4f
+    - b
+    - b4f
+  sample_type: all_time_steps
+
+model:
+  functional_dim: 3        # coords (3) + width of static_features (0)
+  out_dim: 3               # (num_time_steps - 1) * 3
+  global_dim: 5            # must equal len(datapipe.global_features)

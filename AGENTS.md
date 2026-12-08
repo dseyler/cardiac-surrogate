@@ -61,7 +61,8 @@ top-level folder.
   `_finetune1322_nNN` continues training from the final weights of the config it
   extends on the first NN training runs of TR-1322 (copy the weights first with
   `scripts/start_from_checkpoint.sh`; the config keeps that run's normalisation
-  through `cardiac_surrogate.datapipes.frozen_stats`). `tr1322_..._nNN` trains on the
+  through `cardiac_surrogate.datapipes.frozen_stats`). `_replay` adds NN runs of each
+  subject the starting weights were trained on. `tr1322_..._nNN` trains on the
   same NN runs from scratch.
 - Start each config with a comment stating input, output and model.
 - **Never edit a config that has produced reported results.** Copy it under a new name.

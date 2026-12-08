@@ -231,6 +231,22 @@ the stats folder of the run the weights come from. Inference and `scripts/evalua
 are unchanged; the fine-tuned models are also scored on TR-1311 and TR-1321, which
 shows how much of the earlier training they keep.
 
+A model fine-tuned on TR-1322 alone forgets the hearts it was trained on (with 10 runs:
+0.31 mm on TR-1322, but 1.9 mm on TR-1311 and TR-1321, up from 0.2 mm). The
+`holdout1322_surface_rr80_to_rr40_finetune1322_replay_nNN` configs therefore also train
+on NN runs of each of those two subjects. They read `train_first_nNN/`, links to the
+first NN training files of every subject:
+
+```bash
+for n in 05 10 20 40; do
+    mkdir $CARDIAC_DATA_ROOT_TR3/train_first_n$n
+    for s in tr1311 tr1321 tr1322; do
+        ls $CARDIAC_DATA_ROOT_TR3/train/${s}_*.vtp | head -n $((10#$n)) \
+            | xargs -I{} ln -s {} $CARDIAC_DATA_ROOT_TR3/train_first_n$n/
+    done
+done
+```
+
 ## Classical baselines
 
 ```bash
