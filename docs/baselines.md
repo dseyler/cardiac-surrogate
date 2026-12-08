@@ -152,7 +152,8 @@ augmentation from `cardiac_surrogate.models.pointwise_mlp_pose_augmented`. The p
 sees one node at a time and cannot tell which way a heart is turned, so its `_fullrot`
 run is a control with no exact answer, not a candidate model.
 
-> The `_fullrot` configs have not been trained yet.
+For the other two folds (`holdout1311`, `holdout1321`) there are `_fullrot` configs for
+GeoTransolver with and without cross-attention only.
 
 ### Other points on the same surface
 
