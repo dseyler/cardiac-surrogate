@@ -192,6 +192,45 @@ is the same with rotations of up to 15 degrees.
 
 > The `_resample` configs have not been trained yet.
 
+### A few simulations of the new heart
+
+How many simulations of a heart does the model need before it predicts that heart well?
+Two series of configs train on the first 5, 10, 20 or 40 training runs of TR-1322 (by
+file name; the test and validation runs of TR-1322 are never used for training):
+
+| Series | Starts from | Training steps |
+|---|---|---|
+| `holdout1322_surface_rr80_to_rr40_finetune1322_nNN` | final weights of `holdout1322_surface_rr80_to_rr40` (TR-1311 and TR-1321) | 6,000, learning rate from 0.00001 |
+| `tr1322_surface_rr80_to_rr40_nNN` | random weights | 20,000, learning rate from 0.0001 |
+
+The number of epochs differs between sizes so that the number of steps does not. The
+learning rate and step count of the fine-tuning series were fixed before any run and
+are not tuned.
+
+Both series read their runs from `train_tr1322/`, a folder of links to the TR-1322
+files of `train/`. Make it once:
+
+```bash
+mkdir $CARDIAC_DATA_ROOT_TR3/train_tr1322
+ln -s $CARDIAC_DATA_ROOT_TR3/train/tr1322_*.vtp $CARDIAC_DATA_ROOT_TR3/train_tr1322/
+```
+
+A fine-tuning run needs its starting weights copied before the first training job:
+
+```bash
+scripts/start_from_checkpoint.sh holdout1322_surface_rr80_to_rr40 \
+    holdout1322_surface_rr80_to_rr40_finetune1322_n05
+sbatch scripts/sherlock/train.sbatch holdout1322_surface_rr80_to_rr40_finetune1322_n05
+```
+
+The script copies the model file only, as epoch 0, so the recipe loads the weights and
+starts its optimizer and learning-rate schedule afresh. The recipe would also recompute
+the coordinate mean and standard deviation from the new training runs; the fine-tuning
+configs instead use `cardiac_surrogate.datapipes.frozen_stats`, which reads them from
+the stats folder of the run the weights come from. Inference and `scripts/evaluate.py`
+are unchanged; the fine-tuned models are also scored on TR-1311 and TR-1321, which
+shows how much of the earlier training they keep.
+
 ## Classical baselines
 
 ```bash

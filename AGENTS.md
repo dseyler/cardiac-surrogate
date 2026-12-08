@@ -58,6 +58,11 @@ top-level folder.
   the same with any orientation, and `_resample` trains on runs whose points
   were redrawn on the surface (`CARDIAC_DATA_ROOT_TR3_RESAMPLED`, written by
   `scripts/resample_dataset.py`). Validation and inference read the original nodes.
+  `_finetune1322_nNN` continues training from the final weights of the config it
+  extends on the first NN training runs of TR-1322 (copy the weights first with
+  `scripts/start_from_checkpoint.sh`; the config keeps that run's normalisation
+  through `cardiac_surrogate.datapipes.frozen_stats`). `tr1322_..._nNN` trains on the
+  same NN runs from scratch.
 - Start each config with a comment stating input, output and model.
 - **Never edit a config that has produced reported results.** Copy it under a new name.
 - Keep the linked values consistent, and keep the comments that say so:
@@ -93,7 +98,7 @@ These are defined once in `src/cardiac_surrogate/conventions.py` and described i
 - Python 3.10+, formatted and linted with `ruff` (settings in `pyproject.toml`).
 - Library code must import without PhysicsNeMo or PyTorch installed, so tests run on a
   laptop. Code that needs them belongs in the recipe, behind a lazy import, or in
-  `models/`, which nothing else imports. The same holds for scikit-learn in `baselines/`.
+  `models/` or `datapipes/`, which nothing else imports. The same holds for scikit-learn in `baselines/`.
 - Every model is scored by `scripts/evaluate.py`, on the test split, from predictions in
   the layout the recipe's inference writes. Do not add a second way of computing errors.
   Predictions for another split go to `predicted_vtps_<split>/` (`prediction_subdir` in
