@@ -1,0 +1,70 @@
+# Experiment: how many simulations of a new heart does the model need? From scratch.
+#             Train on 60 runs of TR-1322 only, from random weights. The reference for
+#             holdout1322_surface_rr80_to_rr40_finetune1322_n60 (same runs, starting
+#             from a model trained on the other two subjects).
+#
+# Differs from holdout1322_surface_rr80_to_rr40 in: training runs and number of epochs
+# (every from-scratch config of this series takes 20,000 training steps).
+#
+# Data  : the three-subject dataset. Training reads 60 training runs of TR-1322 (the
+#         first 60 files by name of train_tr1322/, a folder of links to the TR-1322
+#         files of train/; see docs/baselines.md). Validation reads TR-1322's validation
+#         runs (for monitoring only); inference predicts the test runs of all three
+#         subjects.
+# Input : RR80 surface mesh (saved frame 000) + 5 model parameters.
+# Output: node positions at RR40 (saved frame 048).
+# Model : GeoTransolver, one-shot.
+#
+# Required environment variables: CARDIAC_DATA_ROOT_TR3, CARDIAC_RUNS_DIR.
+
+hydra:
+  job:
+    chdir: True
+  run:
+    dir: ${oc.env:CARDIAC_RUNS_DIR}/${experiment_name}
+
+experiment_name: tr1322_surface_rr80_to_rr40_n60
+
+defaults:
+  - reader: cardiac_surface_vtp
+  - datapipe: point_cloud
+  - model: geotransolver_one_shot
+  - training: default
+  - inference: default
+  - _self_
+
+reader:
+  frames: [0, 48]          # RR80 (input), RR40 (target)
+  subjects:
+    validation: [tr1322]   # train is not listed: it reads the first files of its folder
+
+training:
+  raw_data_dir: ${oc.env:CARDIAC_DATA_ROOT_TR3}/train_tr1322
+  raw_data_dir_validation: ${oc.env:CARDIAC_DATA_ROOT_TR3}/validation
+  global_features_filepath: ${oc.env:CARDIAC_DATA_ROOT_TR3}/global_features.json
+  num_time_steps: 2        # must equal len(reader.frames)
+  num_training_samples: 60      # the first 60 files of train_tr1322/ by name
+  num_validation_samples: 9    # must match reader.subjects.validation
+  optimizer: muon
+  epochs: 333             # 60 runs x 333 epochs = 19980 training steps
+  validation_freq: 17
+  save_checkpoint_freq: 111
+
+inference:
+  raw_data_dir_test: ${oc.env:CARDIAC_DATA_ROOT_TR3}/test
+
+datapipe:
+  static_features: []      # coordinates only: the model must tell the hearts apart by shape
+  dynamic_targets: []      # positions only
+  global_features:         # scaled to [0, 1] in global_features.json
+    - tau_max
+    - param_a
+    - param_a4f
+    - b
+    - b4f
+  sample_type: all_time_steps
+
+model:
+  functional_dim: 3        # coords (3) + width of static_features (0)
+  out_dim: 3               # (num_time_steps - 1) * 3
+  global_dim: 5            # must equal len(datapipe.global_features)

@@ -42,7 +42,7 @@ held out, more configs change the training only: random rotations and shifts
 (`_poseaug`: up to 15 degrees, GeoTransolver with and without cross-attention;
 `_fullrot`: any orientation, all four models), points redrawn on each surface
 (`_resample`), and both (`_fullrot_resample`); and a series that asks how many
-simulations of the new heart are needed, by fine-tuning on 5 to 40 of its runs
+simulations of the new heart are needed, by fine-tuning on 5 to 60 of its runs
 (`_finetune1322_nNN`) against training on the same runs from scratch (`conf/tr1322_*_nNN`)
 (`conf/holdout1311_*`, `conf/holdout1321_*`, `conf/holdout1322_*`; see
 [docs/baselines.md](docs/baselines.md#leaving-one-subject-out)).
