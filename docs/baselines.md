@@ -196,7 +196,7 @@ is the same with rotations of up to 15 degrees.
 ### A few simulations of the new heart
 
 How many simulations of a heart does the model need before it predicts that heart well?
-Two series of configs train on the first 5, 10, 20, 40 or 60 training runs of TR-1322 (by
+Two series of configs train on the first 5, 10, 20, 40, 60 or 80 training runs of TR-1322 (by
 file name; the test and validation runs of TR-1322 are never used for training):
 
 | Series | Starts from | Training steps |
@@ -239,7 +239,7 @@ on NN runs of each of those two subjects. They read `train_first_nNN/`, links to
 first NN training files of every subject:
 
 ```bash
-for n in 05 10 20 40 60; do
+for n in 05 10 20 40 60 80; do
     mkdir $CARDIAC_DATA_ROOT_TR3/train_first_n$n
     for s in tr1311 tr1321 tr1322; do
         ls $CARDIAC_DATA_ROOT_TR3/train/${s}_*.vtp | head -n $((10#$n)) \
