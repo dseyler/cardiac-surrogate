@@ -24,6 +24,7 @@ STATIC_FIELDS = (
     "uvc_trans",
     "uvc_circ",
     "robin_stiffness",
+    "normal",            # outward unit normal of the stored surface (scripts/add_normals.py)
     "volume_node_id",
 )
 
@@ -55,7 +56,7 @@ def prediction_subdir(split: str = "test") -> str:
 
 # Static point arrays that are direction vectors: they turn with the heart when a dataset
 # is rotated into a common pose (see data/align.py).
-STATIC_VECTOR_FIELDS = ("fiber", "sheet", "sheet_normal")
+STATIC_VECTOR_FIELDS = ("fiber", "sheet", "sheet_normal", "normal")
 
 _FRAME_SUFFIX = re.compile(r"_t(\d{3})$")
 

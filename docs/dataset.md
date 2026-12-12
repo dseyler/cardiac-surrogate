@@ -129,6 +129,23 @@ selected frames only (by default every 4th frame, 000 to 076). **Frame indices a
 original ones**, so `displacement_t048` is RR40 in both datasets. Stress and strain are
 left out unless requested with `--fields`.
 
+### Surface normals
+
+`python scripts/add_normals.py <compact dataset>` adds the point array `normal` to every
+file of a compact dataset, in place: the unit normal of the stored (RR80) surface at each
+node, pointing out of the tissue (away from the wall on the epicardium, into the blood on
+the endocardium). It is the area-weighted mean of the normals of the node's triangles; the
+direction comes from the triangle winding, which the script first checks is closed,
+consistent and outward. A file is replaced only after its rewritten copy has been read back
+and found identical in points, triangles and every array it had, and a file that already
+has the array is skipped. An extraction or alignment made later copies the array and
+rotates it with the heart. Resampled point clouds (`scripts/resample_dataset.py`) and
+rotated test sets do not carry it.
+
+A config uses it as a node input with `reader.static_fields: [normal]`,
+`datapipe.static_features: [normal]` and `model.functional_dim: 6` (the `_normals`
+configs). The recipe standardizes each component with training-set statistics.
+
 ### Several subjects in one dataset
 
 Given several sources, the script writes one dataset in which every heart is in a common

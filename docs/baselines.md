@@ -155,6 +155,23 @@ run is a control with no exact answer, not a candidate model.
 For the other two folds (`holdout1311`, `holdout1321`) there are `_fullrot` configs for
 GeoTransolver with and without cross-attention only.
 
+### Surface normals as node inputs
+
+The `_normals` configs (GeoTransolver, all three folds) give each node its outward unit
+surface normal next to its coordinates, so the node embedding reads six numbers instead of
+three. The ball-query features and the context still use coordinates only. Everything else
+equals the config without the suffix. `_normals_fullrot` does the same for the `_fullrot`
+configs; there the pose augmentation turns the normals with the heart
+(`model.rotate_vector_features: true`). The dataset needs the `normal` array first:
+
+```bash
+python scripts/add_normals.py $CARDIAC_DATA_ROOT_TR3
+sbatch scripts/sherlock/train.sbatch holdout1322_surface_rr80_to_rr40_normals
+```
+
+These models are scored on the standard test set only: the rotated and resampled test
+sets do not carry normals.
+
 ### Other points on the same surface
 
 Every run of a subject has the same surface nodes, so a trained network has only ever

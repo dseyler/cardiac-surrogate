@@ -53,6 +53,13 @@ top-level folder.
   read `CARDIAC_DATA_ROOT_TR3`. `holdoutNNNN` (for example `holdout1322`) means the same
   dataset with TR-NNNN left out of training and used for validation, through
   `reader.subjects`; the sample counts under `training` must match that selection.
+  `_plus` is GeoTransolver with Transolver++ slicing (`model.plus: true`) and changes
+  nothing else.
+  `_normals` gives every node its outward unit surface normal as an input next to its
+  coordinates (the `normal` point array, written into a dataset by
+  `scripts/add_normals.py`; `datapipe.static_features: [normal]`) and changes nothing
+  else. With pose augmentation it also sets `model.rotate_vector_features: true`, so
+  the normals turn with the heart.
   Three suffixes change the training only, not the test: `_poseaug` trains with a random
   rigid pose in every step (a model class; rotation up to 15 degrees), `_fullrot` does
   the same with any orientation, and `_resample` trains on runs whose points

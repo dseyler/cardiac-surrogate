@@ -147,6 +147,82 @@ def test_statistics_are_required_and_limits_checked():
         make_model(max_shift=-1.0)
 
 
+# ---- direction-vector node features (the surface normal) turn with the heart ----
+
+FEATURE_STATS = {**STATS, "feature": {"feature_mean": torch.tensor([0.02, -0.01, 0.05]),
+                                      "feature_std": torch.tensor([0.61, 0.52, 0.59])}}
+_EPS = 1e-8
+
+
+def make_sample_with_normals(seed=0):
+    sample = make_sample(seed)
+    g = torch.Generator().manual_seed(seed + 1)
+    normals = torch.nn.functional.normalize(torch.randn(N_NODES, 3, generator=g), dim=1)
+    f = FEATURE_STATS["feature"]
+    features = (normals - f["feature_mean"]) / (f["feature_std"] + _EPS)
+    return SimSample(node_features={**sample.node_features, "features": features},
+                     node_target=sample.node_target, global_features=sample.global_features), normals
+
+
+def test_static_features_are_refused_unless_declared_as_vectors():
+    sample, _ = make_sample_with_normals()
+    with pytest.raises(ValueError, match="rotate_vector_features"):
+        make_model(functional_dim=6).train()(sample=sample, data_stats=FEATURE_STATS)
+    with pytest.raises(ValueError, match="feature_mean"):
+        make_model(functional_dim=6, rotate_vector_features=True).train()(
+            sample=sample, data_stats=STATS)
+    odd = SimSample(node_features={**sample.node_features,
+                                   "features": torch.zeros(N_NODES, 4)},
+                    node_target=sample.node_target, global_features=sample.global_features)
+    with pytest.raises(ValueError, match="3-component"):
+        make_model(functional_dim=7, rotate_vector_features=True).train()(
+            sample=odd, data_stats=FEATURE_STATS)
+
+
+def test_vector_features_turn_with_the_coordinates(monkeypatch):
+    sample, normals = make_sample_with_normals()
+    features = sample.node_features["features"].clone()
+    seen = {}
+
+    def record(self, sample, data_stats):
+        seen["sample"] = sample
+        return sample.node_features["coords"].unsqueeze(1)      # zero displacement
+
+    monkeypatch.setattr(GeoTransolverOneShot, "forward", record)
+    model = make_model(functional_dim=6, max_rotation_deg=180.0, max_shift=20.0,
+                       rotate_vector_features=True).train()
+    with torch.no_grad():
+        pred = model(sample=sample, data_stats=FEATURE_STATS)
+
+    mean, std = STATS["node"]["pos_mean"], STATS["node"]["pos_std"]
+    before = sample.node_features["coords"] * std + mean
+    after = seen["sample"].node_features["coords"] * std + mean
+    # The rotation applied to the heart, recovered from the positions: x' - x'_0 = (x - x_0) R^T.
+    rotation = torch.linalg.lstsq(before - before[0], after - after[0]).solution.T
+    assert torch.allclose(rotation @ rotation.T, torch.eye(3), atol=1e-4)
+    f = FEATURE_STATS["feature"]
+    posed = seen["sample"].node_features["features"] * (f["feature_std"] + _EPS) + f["feature_mean"]
+    assert torch.allclose(posed, normals @ rotation.T, atol=1e-4)      # turned, not shifted
+    assert torch.allclose(posed.norm(dim=1), torch.ones(N_NODES), atol=1e-4)
+    assert not torch.allclose(posed, normals, atol=1e-2)
+    assert torch.equal(sample.node_features["features"], features)       # the sample is untouched
+    assert torch.allclose(pred[:, 0], sample.node_features["coords"], atol=1e-4)
+
+
+def test_vector_features_pass_unchanged_in_evaluation_mode(monkeypatch):
+    sample, _ = make_sample_with_normals()
+    seen = {}
+
+    def record(self, sample, data_stats):
+        seen["sample"] = sample
+        return sample.node_features["coords"].unsqueeze(1)
+
+    monkeypatch.setattr(GeoTransolverOneShot, "forward", record)
+    make_model(functional_dim=6, rotate_vector_features=True).eval()(
+        sample=sample, data_stats=FEATURE_STATS)
+    assert seen["sample"] is sample
+
+
 # ---- the same augmentation on the model without cross-attention ----
 
 SMALL_SELF = {**SMALL, "functional_dim": 3 + N_GLOBAL, "global_dim": None}

@@ -36,6 +36,8 @@ from cardiac_surrogate.models.geotransolver_self_attention import (
     GeoTransolverSelfAttentionOneShot,
 )
 
+_EPS = 1e-8  # the recipe's datapipe divides features by (std + EPS)
+
 
 def random_rotation(max_degrees: float, device=None, generator=None) -> torch.Tensor:
     """Rotation matrix ``[3, 3]``.
@@ -73,11 +75,17 @@ class _RandomPoseTraining:
       180 or more means any orientation, all equally likely (see ``random_rotation``).
     - ``max_shift``: largest shift along each axis, in the dataset's length unit (mm).
 
-    Only positions are supported: no static node features (a vector feature would have to
-    turn with the heart) and no extra target fields.
+    - ``rotate_vector_features``: set it when the static node features are direction
+      vectors (for example the surface normal): they are then turned with the heart, and
+      not shifted. The features must be 3-component vectors, one after another. Without
+      it a sample with static features is refused, because a feature that is not a
+      direction (a scalar field, a position) needs different handling.
+
+    No extra target fields are supported: positions only.
     """
 
-    def __init__(self, *args, max_rotation_deg: float = 15.0, max_shift: float = 5.0, **kwargs):
+    def __init__(self, *args, max_rotation_deg: float = 15.0, max_shift: float = 5.0,
+                 rotate_vector_features: bool = False, **kwargs):
         if max_rotation_deg < 0 or max_shift < 0:
             raise ValueError(
                 f"max_rotation_deg ({max_rotation_deg}) and max_shift ({max_shift}) "
@@ -86,15 +94,25 @@ class _RandomPoseTraining:
         super().__init__(*args, **kwargs)
         self.max_rotation_deg = float(max_rotation_deg)
         self.max_shift = float(max_shift)
+        self.rotate_vector_features = bool(rotate_vector_features)
 
     def forward(self, sample, data_stats: dict) -> torch.Tensor:
         if not self.training or (self.max_rotation_deg == 0 and self.max_shift == 0):
             return super().forward(sample, data_stats)
 
         coords = sample.node_features["coords"]
-        if sample.node_features.get("features") is not None and \
-                sample.node_features["features"].shape[-1] > 0:
-            raise ValueError("pose augmentation supports coordinates only, not static features")
+        features = sample.node_features.get("features")
+        has_features = features is not None and features.shape[-1] > 0
+        if has_features and not self.rotate_vector_features:
+            raise ValueError(
+                "pose augmentation got static node features; set rotate_vector_features "
+                "if they are direction vectors that turn with the heart"
+            )
+        if has_features and features.shape[-1] % 3 != 0:
+            raise ValueError(
+                "rotate_vector_features needs 3-component vector features, got "
+                f"{features.shape[-1]} values per node"
+            )
         if sample.node_target.shape[-1] != 3:
             raise ValueError(
                 "pose augmentation supports position targets only, got "
@@ -113,8 +131,24 @@ class _RandomPoseTraining:
 
         # Into the random pose: x' = R x + t, in physical coordinates.
         posed = ((coords * std + mean) @ rotation.T + shift - mean) / std
+        node_features = {**sample.node_features, "coords": posed}
+        if has_features:
+            # The recipe standardises every feature column; a direction is turned in
+            # physical units, like the coordinates.
+            try:
+                f_mean = data_stats["feature"]["feature_mean"].to(features).reshape(1, -1)
+                f_std = data_stats["feature"]["feature_std"].to(features).reshape(1, -1) + _EPS
+            except (KeyError, TypeError) as error:
+                raise ValueError(
+                    "rotate_vector_features needs data_stats['feature']['feature_mean'] "
+                    "and ['feature_std']"
+                ) from error
+            vectors = (features * f_std + f_mean).reshape(features.shape[0], -1, 3)
+            node_features["features"] = (
+                (vectors @ rotation.T).reshape(features.shape[0], -1) - f_mean
+            ) / f_std
         posed_sample = SimSample(
-            node_features={**sample.node_features, "coords": posed},
+            node_features=node_features,
             node_target=sample.node_target,
             global_features=sample.global_features,
         )
