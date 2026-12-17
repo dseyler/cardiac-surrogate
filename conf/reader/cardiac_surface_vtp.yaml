@@ -14,3 +14,11 @@ static_fields: []
 # Only train and validation can be listed (inference predicts every file in the test
 # folder), and the sample counts under training must then match exactly. null: all files.
 subjects: null
+
+# Graph edges for the graph datapipe (MeshGraphNet), built from the input surface:
+#   null               none (the point-cloud datapipe does not use edges)
+#   triangles          the triangle edges
+#   triangles_and_wall the triangle edges plus one edge per node through the wall to the
+#                      surface on the other side, which joins the epicardium and the two
+#                      endocardia into one graph (src/cardiac_surrogate/data/graph_edges.py)
+graph_edges: null

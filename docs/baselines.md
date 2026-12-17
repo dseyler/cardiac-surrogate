@@ -172,6 +172,64 @@ sbatch scripts/sherlock/train.sbatch holdout1322_surface_rr80_to_rr40_normals
 These models are scored on the standard test set only: the rotated and resampled test
 sets do not carry normals.
 
+### A graph network: MeshGraphNet
+
+The `_mgn` configs (all three folds) train PhysicsNeMo's MeshGraphNet, the standard
+graph network for mesh simulations, as a benchmark for GeoTransolver. It is the crash
+recipe's own one-shot model (`rollout.MeshGraphNetOneShot`), at its default size: 15
+message-passing layers of width 128, about 2 million weights (GeoTransolver: 7.1
+million). Like the other networks it trains on two hearts and is scored on all three;
+one model serves every heart, because its weights are shared over nodes and edges and
+it reads each edge as a relative vector.
+
+- **Node input:** the coordinates and the 5 parameters, copied to every node.
+- **Edge input:** the edge vector and its length on the input surface, standardized
+  with the training runs' statistics (`stats/edge_stats.json`).
+- **Output:** the node displacement, added to the input position, as in the other
+  networks. Everything else (runs, epochs, optimizer, learning rate, mixed precision,
+  loss) equals the GeoTransolver config without the suffix.
+
+**The graph.** The surface is three closed meshes that share no node: the epicardium
+with the base, the LV endocardium and the RV endocardium. On the triangle edges alone
+no message could cross the wall. The reader option `graph_edges: triangles_and_wall`
+(`cardiac_surrogate.data.graph_edges`) adds one edge per node through the wall: a ray
+from the node into the tissue, against the outward normal, meets the surface on the
+other side, and the node is linked to the nearest corner of the triangle it hits. A
+ray into the tissue leaves it at the first surface it crosses, so no edge crosses a
+cavity. On the three hearts:
+
+| | TR-1311 | TR-1321 | TR-1322 |
+|---|---|---|---|
+| Nodes | 34,798 | 34,027 | 31,334 |
+| Triangle edges | 104,376 | 102,063 | 93,984 |
+| All edges (after merging duplicates) | 131,814 | 128,462 | 119,350 |
+| Rays that hit within 30 mm | 98.6% | 99.2% | 99.1% |
+| Wall thickness along the ray, median (95th percentile) | 5.4 (10.7) mm | 4.8 (10.2) mm | 5.4 (10.6) mm |
+| Connected pieces: triangles only → all edges | 3 → 1 | 3 → 1 | 3 → 1 |
+
+The edges are built from the input surface when the files are read, once per heart, and
+are not stored in the dataset. The mesh edges are about 1.2 mm long, so 15 layers carry
+a message about 18 mm along the surface; the parameters reach every node directly.
+
+**Environment.** PhysicsNeMo's graph layers need PyTorch Geometric and `torch_scatter`.
+There is no `torch_scatter` build for the main environment's PyTorch (2.13), and NVIDIA's
+PhysicsNeMo container needs a newer GPU driver than Sherlock's. The `_mgn` configs
+therefore run in a second environment, the same except for PyTorch 2.12 and the two
+graph packages (`setup_venv.sh --gnn`, see
+[running_on_sherlock.md](running_on_sherlock.md)):
+
+```bash
+CARDIAC_VENV=$CARDIAC_GNN_VENV \
+    sbatch scripts/sherlock/train.sbatch holdout1322_surface_rr80_to_rr40_mgn
+CARDIAC_VENV=$CARDIAC_GNN_VENV \
+    sbatch scripts/sherlock/inference.sbatch holdout1322_surface_rr80_to_rr40_mgn
+```
+
+`scripts/evaluate.py` scores the predictions as for any other model. The pose sweep and
+resampled test sets are not run for MeshGraphNet.
+
+> The `_mgn` configs have not been trained yet.
+
 ### Other points on the same surface
 
 Every run of a subject has the same surface nodes, so a trained network has only ever

@@ -12,10 +12,14 @@ input (the reference mesh); the remaining frames are the prediction targets.
 
 It differs from the recipe's stock VTP reader in that it reads only the frames it is
 asked for, by name, and fails loudly when something is missing.
+
+For the recipe's graph datapipe (MeshGraphNet) it can also return graph edges, built from
+the input surface: see ``graph_edges``.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from collections.abc import Mapping, Sequence
@@ -25,6 +29,8 @@ import numpy as np
 import pyvista as pv
 
 from cardiac_surrogate.conventions import displacement_name, frames_available, subject_of
+
+GRAPH_EDGES = (None, "triangles", "triangles_and_wall")
 
 
 class Reader:
@@ -45,6 +51,12 @@ class Reader:
         ``{"train": ["tr1311", "tr1321"], "validation": ["tr1322"]}`` to train on two
         subjects and validate on a third. A split that is not listed reads every file.
         Only ``train`` and ``validation`` can be listed. ``None`` reads every file.
+    graph_edges:
+        Edges to return for the graph datapipe, from the input surface (``mesh.points``):
+        ``None`` (none; the point-cloud datapipe ignores them), ``"triangles"`` (the
+        triangle edges) or ``"triangles_and_wall"`` (also one edge per node through the
+        wall to the surface on the other side; see ``data.graph_edges``). Each edge is
+        returned once; the datapipe adds the reverse direction.
     """
 
     def __init__(
@@ -52,6 +64,7 @@ class Reader:
         frames: Sequence[int],
         static_fields: Sequence[str] | None = None,
         subjects: Mapping[str, Sequence[str]] | None = None,
+        graph_edges: str | None = None,
     ):
         frames = [int(f) for f in frames]
         if len(frames) < 2:
@@ -61,6 +74,9 @@ class Reader:
         self.frames = frames
         self.static_fields = None if static_fields is None else list(static_fields)
         self.subjects = _check_subjects(subjects)
+        if graph_edges not in GRAPH_EDGES:
+            raise ValueError(f"graph_edges must be one of {GRAPH_EDGES}, not {graph_edges!r}")
+        self.graph_edges = graph_edges
 
     def __call__(
         self,
@@ -111,9 +127,9 @@ class Reader:
                 _write_frame_templates(mesh, coords, Path(f"./output_{run_id}"))
 
             point_data.append({"coords": coords, "point_data": static})
-            # Edges are used only by the graph datapipe, which this reader does not support.
-            srcs.append(np.zeros(0, dtype=np.int64))
-            dsts.append(np.zeros(0, dtype=np.int64))
+            edges = _edges(mesh, self.graph_edges, logger)
+            srcs.append(edges[:, 0])
+            dsts.append(edges[:, 1])
 
         return srcs, dsts, point_data, global_features
 
@@ -144,6 +160,32 @@ class Reader:
             keep = self.static_fields
         static = {n: np.asarray(mesh.point_data[n]) for n in keep}
         return coords, static
+
+
+# Every run of a subject has the same input surface, so its edges are built once per
+# process. Keyed by a hash of the points and triangles.
+_EDGE_CACHE: dict[str, np.ndarray] = {}
+
+
+def _edges(mesh: pv.DataSet, kind: str | None, logger=None) -> np.ndarray:
+    """Graph edges ``[E, 2]`` of the input surface, or none for ``kind=None``."""
+    if kind is None:
+        return np.zeros((0, 2), dtype=np.int64)
+    from cardiac_surrogate.data.graph_edges import (
+        n_components,
+        surface_graph_edges,
+        triangle_edges,
+    )
+
+    points, faces = np.asarray(mesh.points), np.asarray(mesh.faces)
+    key = kind + ":" + hashlib.sha1(points.tobytes() + faces.tobytes()).hexdigest()
+    if key not in _EDGE_CACHE:
+        edges = triangle_edges(faces) if kind == "triangles" else surface_graph_edges(points, faces)
+        _EDGE_CACHE[key] = edges
+        if logger is not None:
+            logger.info(f"graph edges ({kind}): {len(edges)} edges on {len(points)} nodes, "
+                        f"{n_components(len(points), edges)} connected piece(s)")
+    return _EDGE_CACHE[key]
 
 
 def find_run_files(data_dir: str | os.PathLike) -> list[Path]:

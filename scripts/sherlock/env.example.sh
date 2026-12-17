@@ -11,6 +11,9 @@ export CARDIAC_RUNS_DIR=$SCRATCH/cardiac_runs
 # because Sherlock's OS is too old for current PyTorch (see setup_venv.sh)
 export CARDIAC_BASE_IMAGE=$SCRATCH/containers/python-3.12-bookworm.sif
 export CARDIAC_VENV=$SCRATCH/venvs/cardiac-physicsnemo-2.2.0
+# The same with PyTorch Geometric, for the MeshGraphNet (_mgn) configs
+# (setup_venv.sh --gnn; run those jobs with CARDIAC_VENV=$CARDIAC_GNN_VENV)
+export CARDIAC_GNN_VENV=$SCRATCH/venvs/cardiac-physicsnemo-2.2.0-gnn
 
 # Keep caches and user-level Python packages off $HOME
 export PIP_CACHE_DIR=$SCRATCH/.cache/pip

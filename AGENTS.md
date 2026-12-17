@@ -60,6 +60,11 @@ top-level folder.
   `scripts/add_normals.py`; `datapipe.static_features: [normal]`) and changes nothing
   else. With pose augmentation it also sets `model.rotate_vector_features: true`, so
   the normals turn with the heart.
+  `_mgn` is MeshGraphNet (the recipe's `mgn_one_shot`). Besides the model it sets the
+  graph datapipe (`datapipe: graph`, which the model requires) and
+  `reader.graph_edges: triangles_and_wall`, the graph it runs on; it changes nothing
+  else. Its configs run in the second environment with PyTorch Geometric
+  (`scripts/sherlock/setup_venv.sh --gnn`; jobs with `CARDIAC_VENV=$CARDIAC_GNN_VENV`).
   Three suffixes change the training only, not the test: `_poseaug` trains with a random
   rigid pose in every step (a model class; rotation up to 15 degrees), `_fullrot` does
   the same with any orientation, and `_resample` trains on runs whose points

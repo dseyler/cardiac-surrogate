@@ -23,6 +23,16 @@ source scripts/sherlock/env.sh
 bash scripts/sherlock/setup_venv.sh            # Python environment, a few GB, ~10 minutes
 ```
 
+For the MeshGraphNet (`_mgn`) configs only, build the second environment, which adds
+PyTorch Geometric and `torch_scatter` and uses PyTorch 2.12 (the newest PyTorch with a
+`torch_scatter` build); the main environment is not touched:
+
+```bash
+bash scripts/sherlock/setup_venv.sh --gnn      # into $CARDIAC_GNN_VENV
+```
+
+Submit those jobs with `CARDIAC_VENV=$CARDIAC_GNN_VENV sbatch ...`.
+
 Then, on a GPU node, confirm that PyTorch and Warp can both use the GPU:
 
 ```bash
