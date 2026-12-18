@@ -30,7 +30,7 @@ import pyvista as pv
 
 from cardiac_surrogate.conventions import displacement_name, frames_available, subject_of
 
-GRAPH_EDGES = (None, "triangles", "triangles_and_wall")
+GRAPH_EDGES = (None, "triangles", "triangles_and_wall", "knn_and_wall")
 
 
 class Reader:
@@ -56,7 +56,14 @@ class Reader:
         ``None`` (none; the point-cloud datapipe ignores them), ``"triangles"`` (the
         triangle edges) or ``"triangles_and_wall"`` (also one edge per node through the
         wall to the surface on the other side; see ``data.graph_edges``). Each edge is
-        returned once; the datapipe adds the reverse direction.
+        returned once; the datapipe adds the reverse direction. For files without
+        triangles (point clouds drawn on the surface, ``scripts/resample_dataset.py``):
+        ``"knn_and_wall"``, the 6 nearest points on the same closed surface and one edge
+        through the wall, built against the original surface of the same run, read from
+        ``graph_surface_dir`` (``data.graph_edges.cloud_graph_edges``).
+    graph_surface_dir:
+        Folder with the original surface of every run (same file name), for
+        ``graph_edges: knn_and_wall``.
     """
 
     def __init__(
@@ -65,6 +72,7 @@ class Reader:
         static_fields: Sequence[str] | None = None,
         subjects: Mapping[str, Sequence[str]] | None = None,
         graph_edges: str | None = None,
+        graph_surface_dir: str | None = None,
     ):
         frames = [int(f) for f in frames]
         if len(frames) < 2:
@@ -76,7 +84,10 @@ class Reader:
         self.subjects = _check_subjects(subjects)
         if graph_edges not in GRAPH_EDGES:
             raise ValueError(f"graph_edges must be one of {GRAPH_EDGES}, not {graph_edges!r}")
+        if graph_edges == "knn_and_wall" and graph_surface_dir is None:
+            raise ValueError("graph_edges: knn_and_wall needs graph_surface_dir")
         self.graph_edges = graph_edges
+        self.graph_surface_dir = None if graph_surface_dir is None else Path(graph_surface_dir)
 
     def __call__(
         self,
@@ -127,7 +138,10 @@ class Reader:
                 _write_frame_templates(mesh, coords, Path(f"./output_{run_id}"))
 
             point_data.append({"coords": coords, "point_data": static})
-            edges = _edges(mesh, self.graph_edges, logger)
+            surface = None
+            if self.graph_edges == "knn_and_wall":
+                surface = pv.read(self.graph_surface_dir / path.name)
+            edges = _edges(mesh, self.graph_edges, logger, surface)
             srcs.append(edges[:, 0])
             dsts.append(edges[:, 1])
 
@@ -167,11 +181,14 @@ class Reader:
 _EDGE_CACHE: dict[str, np.ndarray] = {}
 
 
-def _edges(mesh: pv.DataSet, kind: str | None, logger=None) -> np.ndarray:
-    """Graph edges ``[E, 2]`` of the input surface, or none for ``kind=None``."""
+def _edges(mesh: pv.DataSet, kind: str | None, logger=None,
+           surface: pv.DataSet | None = None) -> np.ndarray:
+    """Graph edges ``[E, 2]`` of the input, or none for ``kind=None``. ``surface`` is the
+    original surface of a point cloud (``kind="knn_and_wall"``)."""
     if kind is None:
         return np.zeros((0, 2), dtype=np.int64)
     from cardiac_surrogate.data.graph_edges import (
+        cloud_graph_edges,
         n_components,
         surface_graph_edges,
         triangle_edges,
@@ -179,8 +196,16 @@ def _edges(mesh: pv.DataSet, kind: str | None, logger=None) -> np.ndarray:
 
     points, faces = np.asarray(mesh.points), np.asarray(mesh.faces)
     key = kind + ":" + hashlib.sha1(points.tobytes() + faces.tobytes()).hexdigest()
+    if surface is not None:
+        key += ":" + hashlib.sha1(np.asarray(surface.points).tobytes()
+                                  + np.asarray(surface.faces).tobytes()).hexdigest()
     if key not in _EDGE_CACHE:
-        edges = triangle_edges(faces) if kind == "triangles" else surface_graph_edges(points, faces)
+        if kind == "triangles":
+            edges = triangle_edges(faces)
+        elif kind == "triangles_and_wall":
+            edges = surface_graph_edges(points, faces)
+        else:
+            edges = cloud_graph_edges(points, surface.points, surface.faces)
         _EDGE_CACHE[key] = edges
         if logger is not None:
             logger.info(f"graph edges ({kind}): {len(edges)} edges on {len(points)} nodes, "

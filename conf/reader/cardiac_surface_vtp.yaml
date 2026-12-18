@@ -21,4 +21,8 @@ subjects: null
 #   triangles_and_wall the triangle edges plus one edge per node through the wall to the
 #                      surface on the other side, which joins the epicardium and the two
 #                      endocardia into one graph (src/cardiac_surrogate/data/graph_edges.py)
+#   knn_and_wall       for point clouds without triangles (resampled test sets): the 6
+#                      nearest points on the same surface plus one edge through the wall,
+#                      built against the original surface of the run in graph_surface_dir
 graph_edges: null
+graph_surface_dir: null

@@ -3,6 +3,7 @@ import pytest
 import pyvista as pv
 
 from cardiac_surrogate.data.graph_edges import (
+    cloud_graph_edges,
     n_components,
     surface_graph_edges,
     through_wall_edges,
@@ -16,10 +17,14 @@ def sphere(radius, resolution=30):
                      phi_resolution=resolution).triangulate().clean()
 
 
-def hollow_ball(outer_radius=2.0, inner_radius=1.5):
+def icosphere(radius):
+    return pv.Icosphere(radius=radius, nsub=3)
+
+
+def hollow_ball(outer_radius=2.0, inner_radius=1.5, make=sphere):
     """Two closed surfaces with tissue between them: the outer wound outward, the inner
     (the cavity) wound inward. Returns points, VTK faces and the number of outer nodes."""
-    outer, inner = sphere(outer_radius), sphere(inner_radius)
+    outer, inner = make(outer_radius), make(inner_radius)
     inner_faces = inner.faces.reshape(-1, 4)[:, [0, 1, 3, 2]].copy()
     inner_faces[:, 1:] += outer.n_points
     points = np.vstack([outer.points, inner.points]).astype(np.float64)
@@ -112,3 +117,44 @@ def test_reader_edges(compact_dataset, kind):
 def test_reader_rejects_unknown_edges():
     with pytest.raises(ValueError, match="graph_edges"):
         Reader(frames=[0, 8], graph_edges="radius")
+
+
+def test_cloud_graph_links_within_and_across_the_wall():
+    points, faces, n_outer = hollow_ball(make=icosphere)
+    corners = faces.reshape(-1, 4)[:, 1:]
+    cloud = points[corners].mean(axis=1)                  # one point on every triangle
+    on_outer = (corners < n_outer).all(axis=1)
+    edges = cloud_graph_edges(cloud, points, faces, k=6)
+    assert (edges[:, 0] < edges[:, 1]).all() and len(np.unique(edges, axis=0)) == len(edges)
+    across = on_outer[edges[:, 0]] != on_outer[edges[:, 1]]
+    # Every point has its 6 neighbours on its own sphere; the edges between the spheres
+    # are the through-wall edges, about as long as the wall is thick.
+    assert np.bincount(edges[~across].ravel(), minlength=len(cloud)).min() >= 6
+    gap = np.linalg.norm(cloud[edges[across, 0]] - cloud[edges[across, 1]], axis=1)
+    assert across.sum() >= len(cloud) // 2 and gap.max() < 0.5 + 0.2
+    assert n_components(len(cloud), edges) == 1
+
+
+def test_cloud_graph_of_the_mesh_nodes_resembles_the_mesh():
+    """With the mesh's own nodes as the cloud, the 6 nearest neighbours include almost
+    every triangle edge."""
+    points, faces, _ = hollow_ball(make=icosphere)
+    edges = cloud_graph_edges(points, points, faces, k=6)
+    mesh_edges = set(map(tuple, triangle_edges(faces)))
+    assert len(mesh_edges & set(map(tuple, edges))) / len(mesh_edges) > 0.95
+
+
+def test_reader_cloud_edges(compact_dataset, tmp_path):
+    from cardiac_surrogate.data.resample import resample_split
+
+    resample_split(compact_dataset, tmp_path, "train", "cloud", density=2.0, seed=1)
+    reader = Reader(frames=[0, 8], graph_edges="knn_and_wall",
+                    graph_surface_dir=str(compact_dataset / "train"))
+    srcs, dsts, point_data, _ = reader(data_dir=str(tmp_path / "cloud"), num_samples=2,
+                                       split="train")
+    for s, d, rec in zip(srcs, dsts, point_data):
+        n = rec["coords"].shape[1]
+        assert len(s) >= 6 * n // 2 and max(s.max(), d.max()) < n
+        assert n_components(n, np.stack([s, d], axis=1)) == 1
+    with pytest.raises(ValueError, match="graph_surface_dir"):
+        Reader(frames=[0, 8], graph_edges="knn_and_wall")

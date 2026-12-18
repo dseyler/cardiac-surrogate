@@ -225,8 +225,27 @@ CARDIAC_VENV=$CARDIAC_GNN_VENV \
     sbatch scripts/sherlock/inference.sbatch holdout1322_surface_rr80_to_rr40_mgn
 ```
 
-`scripts/evaluate.py` scores the predictions as for any other model. The pose sweep and
-resampled test sets are not run for MeshGraphNet.
+`scripts/evaluate.py` scores the predictions as for any other model.
+
+**Other point densities.** The resampled test sets (`p010` to `p400`, see below) are point
+clouds without triangles. For them the reader builds the graph from the points
+(`reader.graph_edges=knn_and_wall`, `cardiac_surrogate.data.graph_edges.cloud_graph_edges`):
+each point is linked to its 6 nearest points on the same closed surface, and through the
+wall to the point nearest to where its ray, cast against the run's original surface
+(`reader.graph_surface_dir`), leaves the tissue. On the original nodes this graph holds
+98.8% of the triangle edges, with mean degree 7.8 against 7.6. On a cloud of another
+density the edges are shorter or longer than any the model was trained on (median 4.1 mm
+at 0.1 times the nodes, 0.7 mm at 4 times, 1.27 mm in training), which is what the sweep
+measures:
+
+```bash
+bash scripts/run_recipe.sh inference holdout1322_surface_rr80_to_rr40_mgn \
+    inference.raw_data_dir_test=$CARDIAC_DATA_ROOT_TR3_RESAMPLED/p010 \
+    reader.graph_edges=knn_and_wall reader.graph_surface_dir=$CARDIAC_DATA_ROOT_TR3/test \
+    inference.output_dir_pred=./predicted_vtps_p010 inference.output_dir_exact=./exact_vtps_p010
+```
+
+The pose sweep is not run for MeshGraphNet.
 
 > The `_mgn` configs have not been trained yet.
 
